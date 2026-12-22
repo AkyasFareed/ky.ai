@@ -1,0 +1,85 @@
+services:
+  - type: web
+    name: ky-ai-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install .
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_NAME
+        value: Ky.ai
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_FORMAT
+        value: json
+      - key: API_V1_PREFIX
+        value: /api/v1
+      - key: DEFAULT_MADHHAB
+        value: shafii
+      - key: ALLOW_STATIC_ADMIN_KEY
+        value: "false"
+      - key: DB_SSL_MODE
+        value: require
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "10"
+      - key: DB_POOL_RECYCLE
+        value: "1800"
+      - key: RATE_LIMIT_REQUESTS_PER_MINUTE
+        value: "120"
+      - key: RATE_LIMIT_WRITE_PER_MINUTE
+        value: "30"
+      - key: REQUEST_TIMEOUT_SECONDS
+        value: "60.0"
+      - key: STORAGE_PROVIDER
+        value: r2
+      - key: ASSET_URL_TTL_SECONDS
+        value: "300"
+      - key: GEMINI_ANSWER_MODEL
+        value: gemini-3.5-flash
+      - key: GEMINI_ANSWER_TIMEOUT_SEC
+        value: "45.0"
+      - key: EMBEDDING_MODEL_NAME
+        value: models/gemini-embedding-2
+      - key: EMBEDDING_MODEL_VERSION
+        value: "2026-12"
+      - key: EMBEDDING_DIMENSIONS
+        value: "1536"
+      - key: SHAMELA_MCP_URL
+        value: https://mcp.shamela.ws
+      - key: SHAMELA_MCP_ENABLED
+        value: "true"
+      # Secrets & deployment-specific values (configure in Render Dashboard; never commit)
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: JWT_JWKS_URL
+        sync: false
+      - key: JWT_ISSUER
+        sync: false
+      - key: JWT_AUDIENCE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
