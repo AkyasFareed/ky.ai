@@ -1,5 +1,20 @@
 # Known Limitations & Open Risks — Ky.ai
 
+## Pembaruan 2026-12-27 (fitur otonom & Fase 1)
+
+1. **Korpus otomatis belum diperiksa ulama.** Semua kutipan hasil akuisisi berlabel `auto_checked` ("dicek otomatis, belum diperiksa ulama"). Jalur untuk menaikkan kutipan auto_checked menjadi `scholar_reviewed` lewat review manusia belum dibuat (rencana Fase 3).
+2. **Tahun wafat pengarang tidak disediakan Syamilah.** Kebijakan "klasik otomatis" memakai filter `date_to` Syamilah sebagai batas atas tahun wafat. Perilaku ini teruji tetapi tidak didokumentasikan resmi oleh Syamilah. Bisa dimatikan dengan `ACQUISITION_PD_TRUST_SHAMELA_DATE_FILTER=false`.
+3. **Edisi & penerbit** tidak diberikan Syamilah, jadi kolomnya tetap kosong (tidak dikarang).
+4. **Mode A** hanya memblokir vonis hukum eksplisit. Kata normatif halus masih bisa muncul, sedangkan `general_context` memblokir semua kosakata hukum.
+5. **Latensi Gemini:** `gemini-3.5-flash` di Mode B memakan ±20 detik di uji lokal, dan di uji lain kadang jauh lebih lama. Fungsi Vercel dibatasi 60 detik, dan sistem punya tenggat LLM 50 detik yang berakhir dengan abstain jujur. Mode A dan klasifikasi memakai `gemini-3.5-flash-lite` (0,9–4,5 detik).
+6. **Kuota harian** dihitung tanpa penguncian atomik antar-instance serverless, jadi bisa sedikit terlampaui. Panggilan embedding dokumen dari pipeline akuisisi belum ikut tercatat di dasbor biaya.
+7. **Biaya Gemini** tampil "belum diatur" sampai harga per token diisi di env.
+8. **PISS-KTB** hanya berupa penunjuk (judul + tautan + rujukan kitab), tanpa teks penuh, sampai ada izin tertulis. Ekstraksi rujukan kitab bersifat heuristik: judul yang salah eja bisa terpotong, dan kitab yang ditulis dalam kurung tanpa nomor halaman bisa ikut tersamarkan seperti nama orang.
+9. **Laporan kesalahan (🚩) dari publik** masih placeholder jujur; belum disimpan ke server (Fase 3).
+10. **Rate limit login** memakai limiter global (30 tulis/menit per klien); belum ada penguncian per akun.
+
+## Catatan lama (2026-12-23)
+
 This document tracks all honest technical, operational, and domain limitations as of 2026-12-23.
 
 1. **Zero Persistent Real Curated Passages in Production DB:**

@@ -1,5 +1,5 @@
 export const SUPPORTED_MADHHABS = [
-  { id: "shafii", label: "Shafi'i" },
+  { id: "shafii", label: "Syafi'i" },
   { id: "hanafi", label: "Hanafi" },
   { id: "maliki", label: "Maliki" },
   { id: "hanbali", label: "Hanbali" },
@@ -20,7 +20,7 @@ function resolveDefaultMadhhab(value: string | undefined): MadhhabId {
 }
 
 export const appConfig = {
-  appName: process.env.NEXT_PUBLIC_APP_NAME || "Islamic AI",
+  appName: process.env.NEXT_PUBLIC_APP_NAME || "Ky.ai",
   apiBaseUrl: normalizeUrl(process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"),
   internalApiBaseUrl: normalizeUrl(
     process.env.INTERNAL_API_BASE_URL ||

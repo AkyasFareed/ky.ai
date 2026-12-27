@@ -15,7 +15,10 @@ from app.retrieval.normalization import normalize_arabic_search_text
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
-_CITATION_VOL_PAGE_RE = re.compile(r"\((?:ج\s*([٠-٩0-9]+)\s*[/،,]\s*)?ص\s*([٠-٩0-9]+)\)")
+# Matches "(ص ١٥)", "(ج ٢/ ص ١٥)" and the live Shamela volume form "(١/ ٣١٧)" at label end.
+_CITATION_VOL_PAGE_RE = re.compile(
+    r"\((?:(?:ج\s*)?([٠-٩0-9]+)\s*[/،,]\s*)?(?:ص\s*)?([٠-٩0-9]+)\)\s*$"
+)
 _FOOTNOTE_SPLIT_RE = re.compile(r"\n\s*[ـ\-=_]{3,}\s*\n")
 
 _ARABIC_INDIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
@@ -89,13 +92,22 @@ def _extract_book_meta_map(structured_payload: dict[str, Any]) -> dict[int, dict
     """Collect optional per-book metadata from `layers` if returned by Shamela MCP."""
     meta_by_book: dict[int, dict[str, Any]] = {}
     layers = structured_payload.get("layers")
+    entry_lists: list[object] = []
     if isinstance(layers, dict):
-        for entries in layers.values():
-            if not isinstance(entries, list):
-                continue
-            for item in entries:
-                if isinstance(item, dict) and isinstance(item.get("book_id"), int):
-                    meta_by_book[item["book_id"]] = item
+        entry_lists.extend(layers.values())
+    elif isinstance(layers, list):
+        # Live shamela_find (v8.x): layers = [{"key": "main", "results": [...]}, ...]
+        for layer in layers:
+            if isinstance(layer, dict):
+                entry_lists.append(layer.get("results"))
+    # shamela_find_scoped returns a flat "results" list
+    entry_lists.append(structured_payload.get("results"))
+    for entries in entry_lists:
+        if not isinstance(entries, list):
+            continue
+        for item in entries:
+            if isinstance(item, dict) and isinstance(item.get("book_id"), int):
+                meta_by_book.setdefault(item["book_id"], item)
     return meta_by_book
 
 

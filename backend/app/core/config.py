@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     JWT_ISSUER: str | None = None
     JWT_AUDIENCE: str | None = None
     JWT_ALGORITHMS: str = "HS256,RS256"
+    # Reviewer email+password login issues short-lived HS256 session tokens signed
+    # with JWT_SECRET_KEY (no token copy-pasting for non-technical reviewers).
+    REVIEWER_SESSION_HOURS: int = Field(default=8, ge=1, le=72)
 
     # Rate Limiting & Request Timeout
     RATE_LIMIT_ENABLED: bool | None = None

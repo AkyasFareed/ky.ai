@@ -1,32 +1,39 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AskPanel } from "@/components/chat/AskPanel";
 import { appConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: `Ask Ky.ai — ${appConfig.appName}`,
+  title: `Tanya Ky.ai — ${appConfig.appName}`,
   description:
-    "Ask Indonesian or Arabic questions grounded strictly in verified Islamic sources with Living References and honest abstention.",
+    "Tanyakan masalah fiqih dalam bahasa Indonesia atau Arab. Ky.ai menjawab dengan kutipan kitab yang bisa dicek, dan berterus terang jika rujukannya belum ada.",
 };
 
-export default function AskPage() {
+interface AskPageProps {
+  searchParams?: Promise<{ q?: string | string[] }>;
+}
+
+export default async function AskPage({ searchParams }: AskPageProps) {
+  const params = (await searchParams) ?? {};
+  const rawQ = Array.isArray(params.q) ? params.q[0] : params.q;
+  const initialQuestion = rawQ ? rawQ.slice(0, 1500) : undefined;
+
   return (
-    <div className="space-y-6">
-      <section className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-          Grounded AI Answer Engine
-        </p>
+    <div className="space-y-4">
+      <section className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-3xl">
-          Ask Ky.ai
+          Tanya Ky.ai
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-[var(--ink-secondary)]">
-          Retrieval-first Q&amp;A grounded strictly in verified passages with DB-sourced citations
-          and direct links to Living References. When verified evidence is insufficient, Ky.ai
-          abstains transparently.
+        <p className="text-base leading-relaxed text-[var(--ink-secondary)]">
+          Ky.ai mengutip kitab, bukan berfatwa.{" "}
+          <Link href="/tentang" className="font-medium text-[var(--accent-primary)] underline underline-offset-2">
+            Bagaimana Ky.ai bekerja?
+          </Link>
         </p>
       </section>
 
-      <AskPanel />
+      <AskPanel initialQuestion={initialQuestion} />
     </div>
   );
 }

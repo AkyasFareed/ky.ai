@@ -1,7 +1,12 @@
 import Link from "next/link";
 
 import type { VerificationBreakdown } from "@/lib/references";
-import { formatMadhhabLabel, type RetrievalResultItem } from "@/lib/retrieval";
+import {
+  describeReviewLevel,
+  formatMadhhabLabel,
+  formatSourceTypeLabel,
+  type RetrievalResultItem,
+} from "@/lib/retrieval";
 
 interface EvidenceResultCardProps {
   result: RetrievalResultItem;
@@ -13,25 +18,25 @@ const VERIFICATION_BADGES: ReadonlyArray<{
   label: string;
   verifiedText: string;
 }> = [
-  { key: "source_metadata_verified", label: "Source metadata", verifiedText: "Verified" },
+  { key: "source_metadata_verified", label: "Judul, pengarang & halaman", verifiedText: "✔ Sudah benar" },
   {
     key: "arabic_transcription_verified",
-    label: "Arabic transcription",
-    verifiedText: "Verified",
+    label: "Teks Arab sama dengan kitab",
+    verifiedText: "✔ Sudah dicek",
   },
-  { key: "translation_verified", label: "Translation", verifiedText: "Verified" },
+  { key: "translation_verified", label: "Terjemahan", verifiedText: "✔ Sudah benar" },
   {
     key: "scholarly_attribution_verified",
-    label: "Scholarly attribution",
-    verifiedText: "Verified",
+    label: "Isi hukum & penisbatan",
+    verifiedText: "✔ Diperiksa ulama",
   },
-  { key: "license_approved", label: "License", verifiedText: "Approved" },
+  { key: "license_approved", label: "Izin tampil publik", verifiedText: "✔ Boleh" },
 ];
 
 function formatMethodLabel(method: string): string {
   const normalized = method.toLowerCase();
-  if (normalized === "lexical") return "Lexical";
-  if (normalized === "semantic") return "Semantic";
+  if (normalized === "lexical") return "Kata kunci";
+  if (normalized === "semantic") return "Kemiripan makna";
   return method;
 }
 
@@ -40,26 +45,28 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
     result.verification.translation_verified && result.indonesian_translation,
   );
   const referenceHref = result.living_reference_path || `/references/${result.passage_id}`;
+  const sourceTypeLabel = formatSourceTypeLabel(result.source_type);
+  const review = describeReviewLevel(result.review_level);
 
   const provenanceParts: Array<{ label: string; value: string }> = [];
   if (result.source_name) {
-    provenanceParts.push({ label: "Source", value: result.source_name });
+    provenanceParts.push({ label: "Sumber", value: result.source_name });
   }
   if (result.edition_identifier) {
-    provenanceParts.push({ label: "Edition", value: result.edition_identifier });
+    provenanceParts.push({ label: "Cetakan", value: result.edition_identifier });
   }
   if (result.volume_number !== null) {
-    provenanceParts.push({ label: "Volume", value: String(result.volume_number) });
+    provenanceParts.push({ label: "Juz", value: String(result.volume_number) });
   }
   if (result.printed_page_labels.length > 0) {
     provenanceParts.push({
-      label: "Printed Page",
+      label: "Halaman",
       value: result.printed_page_labels.join(", "),
     });
   }
   if (result.locator_value) {
     provenanceParts.push({
-      label: result.locator_type ? `Locator (${result.locator_type})` : "Locator",
+      label: "Letak",
       value: result.locator_value,
     });
   }
@@ -69,7 +76,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
       data-testid={`evidence-card-${result.passage_id}`}
       className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 shadow-xs"
     >
-      {/* Card Header: Rank, Madhhab, Retrieval Attribution & Score */}
+      {/* Card Header: Rank, Madhhab, Source Type & Review Level */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-border)] pb-3">
         <div className="flex flex-wrap items-center gap-2">
           {typeof rank === "number" && (
@@ -83,29 +90,29 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
           >
             {formatMadhhabLabel(result.madhhab)}
           </span>
-          {result.source_type && (
-            <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 text-xs text-[var(--ink-secondary)]">
-              {result.source_type.replace(/_/g, " ")}
+          {sourceTypeLabel && (
+            <span
+              data-testid={`source-type-badge-${result.passage_id}`}
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                result.source_type === "community_qa"
+                  ? "border border-amber-300 bg-amber-50 text-amber-900"
+                  : "bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
+              }`}
+            >
+              {sourceTypeLabel}
+            </span>
+          )}
+          {review && (
+            <span
+              data-testid={`review-level-badge-${result.passage_id}`}
+              title={review.description}
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${review.className}`}
+            >
+              {review.label}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {result.retrieval_methods.map((method) => (
-            <span
-              key={method}
-              className="rounded-md border border-[var(--surface-border)] bg-[var(--surface-bg)] px-2 py-0.5 font-medium text-[var(--ink-secondary)]"
-            >
-              {formatMethodLabel(method)}
-            </span>
-          ))}
-          <span
-            data-testid={`score-badge-${result.passage_id}`}
-            className="rounded-md bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-xs font-medium text-[var(--ink-primary)]"
-          >
-            Score {result.final_score.toFixed(3)}
-          </span>
-        </div>
       </div>
 
       {/* Original Arabic Passage */}
@@ -114,7 +121,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
           dir="rtl"
           lang="ar"
           data-testid={`evidence-arabic-${result.passage_id}`}
-          className="font-arabic text-right text-xl text-[var(--ink-primary)]"
+          className="font-arabic arabic-text text-right text-[var(--ink-primary)]"
         >
           {result.original_arabic_text}
         </p>
@@ -127,16 +134,16 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
       >
         {hasVerifiedTranslation ? (
           <>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
-              Verified Indonesian Translation
+            <p className="text-sm font-semibold text-[var(--accent-primary)]">
+              Terjemah (sudah diperiksa)
             </p>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--ink-primary)]">
+            <p className="mt-1 text-base leading-relaxed text-[var(--ink-primary)]">
               {result.indonesian_translation}
             </p>
           </>
         ) : (
-          <p className="text-xs italic text-[var(--ink-secondary)]">
-            Verified translation unavailable
+          <p className="text-sm italic text-[var(--ink-secondary)]">
+            Terjemahan yang sudah diperiksa belum tersedia
           </p>
         )}
       </div>
@@ -146,7 +153,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
         {(result.book_title_latin || result.book_title_arabic) && (
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             {result.book_title_latin && (
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+              <h3 className="text-base font-semibold text-[var(--ink-primary)]">
                 {result.book_title_latin}
               </h3>
             )}
@@ -163,7 +170,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
         )}
 
         {provenanceParts.length > 0 && (
-          <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
+          <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
             {provenanceParts.map((item) => (
               <div key={item.label} className="flex items-center gap-1.5">
                 <dt className="text-[var(--ink-secondary)]">{item.label}:</dt>
@@ -176,24 +183,30 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
         {(result.lexical_score !== null ||
           result.semantic_similarity !== null ||
           result.lexical_match_types.length > 0) && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--ink-secondary)]">
-            {result.lexical_score !== null && (
-              <span>Lexical: {result.lexical_score.toFixed(3)}</span>
-            )}
-            {result.semantic_similarity !== null && (
-              <span>Semantic: {result.semantic_similarity.toFixed(3)}</span>
-            )}
-            {result.lexical_match_types.length > 0 && (
-              <span>Match: {result.lexical_match_types.join(", ")}</span>
-            )}
-          </div>
+          <details className="text-xs text-[var(--ink-secondary)]">
+            <summary className="cursor-pointer select-none py-1">Detail pencarian</summary>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+              {result.retrieval_methods.length > 0 && (
+                <span>Cara ditemukan: {result.retrieval_methods.map(formatMethodLabel).join(", ")}</span>
+              )}
+              <span data-testid={`score-badge-${result.passage_id}`}>
+                Skor: {result.final_score.toFixed(3)}
+              </span>
+              {result.lexical_score !== null && (
+                <span>Kata kunci: {result.lexical_score.toFixed(3)}</span>
+              )}
+              {result.semantic_similarity !== null && (
+                <span>Kemiripan makna: {result.semantic_similarity.toFixed(3)}</span>
+              )}
+            </div>
+          </details>
         )}
       </div>
 
       {/* Distinct Verification Badges */}
       <div className="mt-4 border-t border-[var(--surface-border)] pt-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          Verification Status
+        <p className="text-sm font-semibold text-[var(--ink-secondary)]">
+          Status pemeriksaan
         </p>
         <ul
           data-testid={`verification-badges-${result.passage_id}`}
@@ -211,7 +224,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
                 }`}
               >
                 <span>{label}:</span>
-                <span className="font-semibold">{passed ? verifiedText : "Pending"}</span>
+                <span className="font-semibold">{passed ? verifiedText : "Belum diperiksa"}</span>
               </li>
             );
           })}
@@ -224,7 +237,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
           href={referenceHref}
           className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
         >
-          Open Living Reference
+          Lihat halaman kitab
           <span aria-hidden="true">&rarr;</span>
         </Link>
       </div>

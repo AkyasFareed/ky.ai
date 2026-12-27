@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
@@ -150,6 +151,10 @@ class Passage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "next_passage_id IS NULL OR next_passage_id != id",
             name="no_self_next",
         ),
+        CheckConstraint(
+            "review_level IN ('unreviewed', 'auto_checked', 'scholar_reviewed')",
+            name="review_level_valid",
+        ),
     )
 
     source_id: Mapped[uuid.UUID] = mapped_column(
@@ -226,6 +231,22 @@ class Passage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+
+    # How this passage was reviewed. "scholar_reviewed" = human gates (four-eyes) passed;
+    # "auto_checked" = passed automated acquisition checks only (never a human claim);
+    # "unreviewed" = neither. Human verification flags above are never set by machines.
+    review_level: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="unreviewed",
+        server_default="unreviewed",
+        index=True,
+    )
+    auto_checks_passed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    auto_check_report: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+    risk_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     previous_passage_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),

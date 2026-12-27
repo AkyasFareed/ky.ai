@@ -52,8 +52,11 @@ def _to_evidence_item_read(item: HybridEvidenceItem) -> RetrievalEvidenceItemRea
     printed_labels = list(item.printed_page_labels)
     # Every item returned by HybridRetrievalEngine has passed apply_public_passage_eligibility,
     # guaranteeing verified source/book metadata and approved licensing.
+    # Human-reviewed items passed source/book metadata verification; auto-checked items
+    # only passed automated provenance checks, so they must not claim human verification.
+    is_auto_checked = getattr(item, "review_level", None) == "auto_checked"
     verification = VerificationBreakdown(
-        source_metadata_verified=True,
+        source_metadata_verified=not is_auto_checked,
         arabic_transcription_verified=item.text_transcription_verified,
         translation_verified=item.translation_verified,
         scholarly_attribution_verified=item.scholarly_attribution_verified,
@@ -108,6 +111,8 @@ def _to_evidence_item_read(item: HybridEvidenceItem) -> RetrievalEvidenceItemRea
         chapter_id=item.chapter_id,
         printed_page_labels=printed_labels,
         page_ids=list(item.page_ids),
+        review_level=getattr(item, "review_level", None),
+        risk_level=getattr(item, "risk_level", None),
         locator_type=item.locator_type,
         locator_value=item.locator_value,
         previous_passage_id=item.previous_passage_id,

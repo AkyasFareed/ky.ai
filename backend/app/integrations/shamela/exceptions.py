@@ -71,3 +71,17 @@ class ShamelaToolNotFoundError(ShamelaError):
             code="shamela_tool_not_found",
             status_code=status.HTTP_502_BAD_GATEWAY,
         )
+
+
+class ShamelaToolResultError(ShamelaError):
+    """Raised when an MCP tool returns isError=true; carries the server's error code."""
+
+    def __init__(self, tool_name: str, details: dict[str, object] | None = None) -> None:
+        self.tool_name = tool_name
+        self.error_code = str((details or {}).get("error") or "tool_error")
+        super().__init__(
+            message=f"Shamela MCP tool '{tool_name}' returned an error response ({self.error_code}).",
+            code="shamela_tool_error",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            details=details,
+        )

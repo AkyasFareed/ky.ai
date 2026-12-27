@@ -44,6 +44,12 @@ export interface StagingRecord {
   text_transcription_verified: boolean;
   translation_verified: boolean;
   scholarly_attribution_verified: boolean;
+  /** Actor ids (e.g. "reviewer:<uuid>") of who ticked each gate; resolve via the reviewer directory. */
+  source_metadata_verified_by?: string | null;
+  text_transcription_verified_by?: string | null;
+  translation_verified_by?: string | null;
+  scholarly_attribution_verified_by?: string | null;
+  approved_by?: string | null;
 
   license_status: LicenseStatus;
   license_evidence: string | null;
@@ -174,48 +180,74 @@ export interface ShamelaSearchResponse {
 
 export class AdminApiError extends Error {
   status: number;
+  code: string | null;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code: string | null = null) {
     super(message);
     this.name = "AdminApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
+/** Plain-language message shown when a server feature is not deployed yet (404/503). */
+export const FEATURE_UNAVAILABLE_MESSAGE = "Fitur ini belum aktif di server.";
+
+export function isFeatureUnavailable(error: unknown): boolean {
+  return error instanceof AdminApiError && (error.status === 404 || error.status === 503);
+}
+
+/** Indonesian labels (blueprint §6.2) for queue filters and status badges. */
 export const STAGING_STATUS_OPTIONS: ReadonlyArray<{ id: StagingStatus; label: string }> = [
-  { id: "pending", label: "Pending" },
-  { id: "processing", label: "Processing" },
-  { id: "correction_requested", label: "Correction Requested" },
-  { id: "approved", label: "Approved" },
-  { id: "rejected", label: "Rejected" },
+  { id: "pending", label: "Belum diperiksa" },
+  { id: "processing", label: "Sedang diproses" },
+  { id: "correction_requested", label: "Perlu perbaikan" },
+  { id: "approved", label: "Disetujui" },
+  { id: "rejected", label: "Ditolak" },
 ];
+
+/** The four plain filters shown above the reviewer queue. */
+export const QUEUE_FILTER_OPTIONS: ReadonlyArray<{ id: StagingStatus; label: string }> = [
+  { id: "pending", label: "Belum diperiksa" },
+  { id: "correction_requested", label: "Perlu perbaikan" },
+  { id: "approved", label: "Disetujui" },
+  { id: "rejected", label: "Ditolak" },
+];
+
+export function stagingStatusLabel(status: string): string {
+  return STAGING_STATUS_OPTIONS.find((option) => option.id === status)?.label ?? status;
+}
 
 export const LICENSE_STATUS_OPTIONS: ReadonlyArray<{ id: LicenseStatus; label: string }> = [
-  { id: "pending", label: "Pending" },
-  { id: "approved", label: "Approved" },
-  { id: "restricted", label: "Restricted" },
-  { id: "rejected", label: "Rejected" },
+  { id: "pending", label: "Belum diputuskan" },
+  { id: "approved", label: "Boleh ditampilkan ke publik" },
+  { id: "restricted", label: "Dibatasi (hanya judul & rujukan)" },
+  { id: "rejected", label: "Tidak boleh dipakai" },
 ];
 
+export function licenseStatusLabel(status: string): string {
+  return LICENSE_STATUS_OPTIONS.find((option) => option.id === status)?.label ?? status;
+}
+
 export const SOURCE_TYPE_OPTIONS: ReadonlyArray<{ id: SourceType; label: string }> = [
-  { id: "classical_book", label: "Classical Book" },
-  { id: "institutional_fatwa", label: "Institutional Fatwa" },
+  { id: "classical_book", label: "Kitab klasik" },
+  { id: "institutional_fatwa", label: "Fatwa lembaga" },
   { id: "bahtsul_masail", label: "Bahtsul Masail" },
-  { id: "scholarly_article", label: "Scholarly Article" },
-  { id: "research_publication", label: "Research Publication" },
-  { id: "other_approved", label: "Other Approved" },
+  { id: "scholarly_article", label: "Artikel ilmiah" },
+  { id: "research_publication", label: "Publikasi penelitian" },
+  { id: "other_approved", label: "Sumber lain yang disetujui" },
 ];
 
 export const ADMIN_MADHHAB_OPTIONS: ReadonlyArray<{ id: AdminMadhhab; label: string }> = [
-  { id: "shafii", label: "Shafi'i" },
+  { id: "shafii", label: "Syafi'i" },
   { id: "hanafi", label: "Hanafi" },
   { id: "maliki", label: "Maliki" },
   { id: "hanbali", label: "Hanbali" },
-  { id: "comparative", label: "Comparative" },
-  { id: "general", label: "General" },
+  { id: "comparative", label: "Perbandingan madzhab" },
+  { id: "general", label: "Umum" },
 ];
 
-function buildAuthHeaders(auth: AdminAuthCredentials | string): Record<string, string> {
+export function buildAuthHeaders(auth: AdminAuthCredentials | string): Record<string, string> {
   if (typeof auth === "string") {
     return { "X-Admin-API-Key": auth };
   }
@@ -225,46 +257,103 @@ function buildAuthHeaders(auth: AdminAuthCredentials | string): Record<string, s
   return { "X-Admin-API-Key": auth.token };
 }
 
-async function adminFetch<T>(
+/** Extract a human message from the backend error envelope `{error:{code,message}}` or FastAPI `{detail}`. */
+async function readErrorPayload(
+  response: Response,
+): Promise<{ message: string | null; code: string | null }> {
+  try {
+    const payload = (await response.json()) as {
+      error?: { message?: unknown; code?: unknown };
+      detail?: unknown;
+      message?: unknown;
+      code?: unknown;
+    };
+    const code =
+      typeof payload?.error?.code === "string"
+        ? payload.error.code
+        : typeof payload?.code === "string"
+          ? payload.code
+          : null;
+    if (typeof payload?.error?.message === "string" && payload.error.message.trim()) {
+      return { message: payload.error.message, code };
+    }
+    if (typeof payload?.detail === "string" && payload.detail.trim()) {
+      return { message: payload.detail, code };
+    }
+    if (Array.isArray(payload?.detail) && payload.detail.length > 0) {
+      const first = payload.detail[0] as { msg?: unknown };
+      if (typeof first?.msg === "string") return { message: first.msg, code };
+    }
+    if (typeof payload?.message === "string" && payload.message.trim()) {
+      return { message: payload.message, code };
+    }
+    return { message: null, code };
+  } catch {
+    return { message: null, code: null };
+  }
+}
+
+function defaultErrorMessage(status: number): string {
+  if (status === 401) return "Sesi berakhir, silakan masuk lagi.";
+  if (status === 403) return "Akun Anda tidak memiliki izin untuk tindakan ini.";
+  if (status === 404 || status === 503) return FEATURE_UNAVAILABLE_MESSAGE;
+  if (status === 409) return "Tindakan ini bertentangan dengan aturan pemeriksaan.";
+  if (status === 422) return "Isian belum lengkap atau tidak valid.";
+  return `Terjadi kesalahan di server (kode ${status}). Silakan coba lagi.`;
+}
+
+/**
+ * Shared JSON request helper for all reviewer/owner screens.
+ * `auth` may be null for public endpoints such as POST /auth/login.
+ */
+export async function adminRequest<T>(
   path: string,
-  auth: AdminAuthCredentials | string,
+  auth: AdminAuthCredentials | string | null,
   options: RequestInit = {},
   baseUrl: string = appConfig.apiBaseUrl,
 ): Promise<T> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
   const headers: Record<string, string> = {
     Accept: "application/json",
-    ...buildAuthHeaders(auth),
+    ...(auth ? buildAuthHeaders(auth) : {}),
   };
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${normalizedBase}${path}`, {
-    ...options,
-    headers: {
-      ...headers,
-      ...(options.headers as Record<string, string> | undefined),
-    },
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${normalizedBase}${path}`, {
+      ...options,
+      headers: {
+        ...headers,
+        ...(options.headers as Record<string, string> | undefined),
+      },
+      cache: "no-store",
+    });
+  } catch {
+    throw new AdminApiError(
+      "Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.",
+      0,
+      "network_error",
+    );
+  }
 
   if (!response.ok) {
-    let detail = `Admin API request failed with status ${response.status}.`;
-    try {
-      const payload = (await response.json()) as { detail?: string; message?: string };
-      if (typeof payload.detail === "string" && payload.detail.trim()) {
-        detail = payload.detail;
-      } else if (typeof payload.message === "string" && payload.message.trim()) {
-        detail = payload.message;
-      }
-    } catch {
-      // Non-JSON error body; keep status message.
-    }
-    throw new AdminApiError(detail, response.status);
+    const { message, code } = await readErrorPayload(response);
+    throw new AdminApiError(message ?? defaultErrorMessage(response.status), response.status, code);
   }
 
   return (await response.json()) as T;
+}
+
+function adminFetch<T>(
+  path: string,
+  auth: AdminAuthCredentials | string,
+  options: RequestInit = {},
+  baseUrl: string = appConfig.apiBaseUrl,
+): Promise<T> {
+  return adminRequest<T>(path, auth, options, baseUrl);
 }
 
 export async function listStagingRecords(
@@ -370,4 +459,126 @@ export async function searchShamela(
     },
     baseUrl,
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Plain-language gate labels and audit history ("Riwayat pemeriksaan") */
+/* ------------------------------------------------------------------ */
+
+export type GateField =
+  | "source_metadata_verified"
+  | "text_transcription_verified"
+  | "translation_verified"
+  | "scholarly_attribution_verified";
+
+export const GATE_LABELS: Record<GateField, string> = {
+  text_transcription_verified: "Teks Arab sama persis dengan kitab",
+  source_metadata_verified: "Judul, pengarang & halaman sudah benar",
+  translation_verified: "Terjemahan sudah benar",
+  scholarly_attribution_verified: "Isi hukum & penisbatan sudah diperiksa ulama",
+};
+
+/** Short noun used in "✔ {noun} diperiksa oleh {name}". */
+export const GATE_SHORT_LABELS: Record<GateField, string> = {
+  text_transcription_verified: "Teks Arab",
+  source_metadata_verified: "Judul, pengarang & halaman",
+  translation_verified: "Terjemahan",
+  scholarly_attribution_verified: "Isi hukum & penisbatan",
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  ...GATE_LABELS,
+  license_status: "izin tampil ke publik",
+  license_evidence: "bukti izin",
+  metadata_only: "mode hanya-rujukan",
+  indonesian_translation: "terjemahan",
+  book_title_arabic: "judul kitab (Arab)",
+  book_title_latin: "judul kitab (Latin)",
+  author_name: "nama pengarang",
+  edition_identifier: "edisi",
+  publisher: "penerbit",
+  publication_year: "tahun terbit",
+  volume_number: "nomor juz/jilid",
+  printed_page_label: "halaman",
+  page_numbers: "nomor halaman",
+  locator_type: "jenis penanda halaman",
+  locator_value: "penanda halaman",
+  madhhab: "madzhab",
+};
+
+export function fieldLabel(field: string): string {
+  return FIELD_LABELS[field] ?? field;
+}
+
+const AUDIT_EVENT_SENTENCES: Record<string, string> = {
+  "ingestion.staged": "Kutipan dimasukkan ke daftar yang perlu diperiksa.",
+  "ingestion.staging_created": "Kutipan dimasukkan ke daftar yang perlu diperiksa.",
+  "ingestion.shamela_staged":
+    "Kutipan diambil dari Maktabah Syamilah dan disimpan untuk diperiksa.",
+  "ingestion.validation_updated": "Hasil pemeriksaan diperbarui.",
+  "ingestion.staging_approved": "Kutipan disetujui untuk diterbitkan.",
+  "ingestion.staging_rejected": "Kutipan ditolak.",
+  "ingestion.staging_correction_requested": "Diminta perbaikan.",
+  "ingestion.staging_pending": "Dikembalikan ke daftar belum diperiksa.",
+  "ingestion.decision_recorded": "Keputusan pemeriksaan dicatat.",
+  "ingestion.imported": "Kutipan diterbitkan ke perpustakaan publik.",
+};
+
+const DECISION_SENTENCES: Record<string, string> = {
+  approved: "Keputusan: disetujui untuk diterbitkan.",
+  rejected: "Keputusan: ditolak.",
+  correction_requested: "Keputusan: diminta perbaikan.",
+};
+
+export interface AuditEventDescription {
+  sentence: string;
+  details: string[];
+}
+
+/** Turn an audit event into plain Indonesian sentences (no technical event names). */
+export function describeAuditEvent(event: AuditEventItem): AuditEventDescription {
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
+  const details: string[] = [];
+  let sentence = AUDIT_EVENT_SENTENCES[event.event_type] ?? "Aktivitas lain tercatat.";
+
+  if (event.event_type === "ingestion.decision_recorded" && typeof payload.decision === "string") {
+    sentence = DECISION_SENTENCES[payload.decision] ?? sentence;
+  }
+
+  if (event.event_type === "ingestion.validation_updated") {
+    const gates = payload.gates as Record<string, { verified?: boolean }> | undefined;
+    const updated = Array.isArray(payload.updated_fields)
+      ? (payload.updated_fields as unknown[]).filter((f): f is string => typeof f === "string")
+      : [];
+    const ticked = updated.filter((f) => f in GATE_LABELS && gates?.[f]?.verified);
+    const unticked = updated.filter((f) => f in GATE_LABELS && gates && !gates[f]?.verified);
+    const edited = updated.filter((f) => !(f in GATE_LABELS));
+    ticked.forEach((f) => details.push(`✔ ${GATE_LABELS[f as GateField]}.`));
+    unticked.forEach((f) => details.push(`Centang dibatalkan: ${GATE_LABELS[f as GateField]}.`));
+    if (edited.length > 0) {
+      details.push(`Diubah: ${edited.map(fieldLabel).join(", ")}.`);
+    }
+    const invalidated = Array.isArray(payload.invalidated_gates)
+      ? (payload.invalidated_gates as unknown[]).filter((f): f is string => typeof f === "string")
+      : [];
+    if (invalidated.length > 0) {
+      details.push(
+        `Karena ada perubahan, centang ini harus diperiksa ulang: ${invalidated
+          .map(fieldLabel)
+          .join(", ")}.`,
+      );
+    }
+  }
+
+  const notes =
+    typeof payload.notes === "string" && payload.notes.trim()
+      ? payload.notes
+      : typeof payload.correction_notes === "string" && payload.correction_notes.trim()
+        ? payload.correction_notes
+        : null;
+  if (notes) {
+    details.push(`Catatan: ${notes}`);
+  }
+
+  return { sentence, details };
 }

@@ -152,11 +152,11 @@ describe("LivingReferenceViewer", () => {
     ).toBeInTheDocument();
 
     // All 5 distinct verification labels rendered separately
-    expect(screen.getAllByText("Source metadata verified").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Arabic transcription verified").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Translation verified").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Scholarly attribution verified").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("License approved").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Judul, pengarang & halaman sudah benar").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Teks Arab sama persis dengan kitab").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Terjemahan sudah benar").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Isi hukum & penisbatan sudah diperiksa ulama").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Boleh ditampilkan ke publik").length).toBeGreaterThan(0);
   });
 
   it("supports synchronized highlight selection, multi-page navigation, and missing asset/anchor states", () => {
@@ -170,13 +170,13 @@ describe("LivingReferenceViewer", () => {
     expect(anchorBtns[0]).toHaveAttribute("aria-pressed", "true");
 
     // Navigate to Page 2 (which has missing scan asset & missing anchor)
-    const nextButtons = screen.getAllByRole("button", { name: "Next Page" });
+    const nextButtons = screen.getAllByRole("button", { name: "Halaman berikutnya" });
     fireEvent.click(nextButtons[0]);
 
-    expect(screen.getAllByText("Page 2 of 2").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Scanned page image unavailable").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Halaman 2 dari 2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Scan halaman belum tersedia").length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("No verified visual highlight anchor is available for this page yet.")
+      screen.getAllByText("Belum ada penanda letak kutipan pada halaman ini.")
         .length,
     ).toBeGreaterThan(0);
   });
@@ -186,11 +186,11 @@ describe("LivingReferenceViewer", () => {
       <LivingReferenceViewer reference={SYNTHETIC_REFERENCE} context={SYNTHETIC_CONTEXT} />,
     );
 
-    const textTab = screen.getByRole("tab", { name: "Digital Text" });
+    const textTab = screen.getByRole("tab", { name: "Teks" });
     fireEvent.click(textTab);
     expect(textTab).toHaveAttribute("aria-selected", "true");
 
-    const detailsTab = screen.getByRole("tab", { name: "Details" });
+    const detailsTab = screen.getByRole("tab", { name: "Keterangan" });
     fireEvent.click(detailsTab);
     expect(detailsTab).toHaveAttribute("aria-selected", "true");
   });

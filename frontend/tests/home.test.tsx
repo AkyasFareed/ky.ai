@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Footer } from "@/components/layout/Footer";
@@ -7,7 +7,7 @@ import { SystemStatusCard } from "@/components/status/SystemStatusCard";
 import HomePage from "@/app/page";
 
 describe("Sprint 1 Frontend Rendering", () => {
-  it("renders Header and Footer with platform identity and default madhhab", () => {
+  it("renders Header and Footer in plain Indonesian with a small reviewer link", () => {
     render(
       <>
         <Header />
@@ -15,9 +15,19 @@ describe("Sprint 1 Frontend Rendering", () => {
       </>,
     );
 
-    expect(screen.getByText("Islamic AI")).toBeInTheDocument();
-    expect(screen.getByText(/Default Madhhab: Shafi'i/i)).toBeInTheDocument();
-    expect(screen.getByText(/Accuracy over answer completion/i)).toBeInTheDocument();
+    expect(screen.getByText("Ky.ai")).toBeInTheDocument();
+    expect(screen.getByText(/Madzhab Syafi'i · Merujuk tradisi keilmuan NU/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tanya Ky.ai" })).toHaveAttribute("href", "/ask");
+    expect(screen.getByRole("link", { name: "Cari di Kitab" })).toHaveAttribute("href", "/search");
+    expect(screen.getByRole("link", { name: "Masuk Reviewer" })).toHaveAttribute(
+      "href",
+      "/admin/review",
+    );
+    expect(screen.getByText(/mengutip kitab, bukan berfatwa/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bagaimana Ky.ai bekerja" })).toHaveAttribute(
+      "href",
+      "/tentang",
+    );
   });
 
   it("renders SystemStatusCard with healthy backend and pgvector status", () => {
@@ -70,19 +80,20 @@ describe("Sprint 1 Frontend Rendering", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders HomePage with all four Sunni madhhabs and Shafi'i marked default", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-
+  it("renders HomePage with a question box that opens the chat and example chips", () => {
     render(<HomePage />);
 
-    expect(screen.getByRole("heading", { name: "Islamic AI" })).toBeInTheDocument();
-    expect(screen.getByText("Shafi'i (Default)")).toBeInTheDocument();
-    expect(screen.getByText("Hanafi")).toBeInTheDocument();
-    expect(screen.getByText("Maliki")).toBeInTheDocument();
-    expect(screen.getByText("Hanbali")).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Unavailable")).toHaveLength(2);
-    });
+    expect(
+      screen.getByRole("heading", { level: 1, name: /Ky.ai — Tanya Fiqih dari Kitab/ }),
+    ).toBeInTheDocument();
+    const input = screen.getByLabelText("Tulis pertanyaan Anda");
+    expect(input).toHaveAttribute("name", "q");
+    expect(input.closest("form")).toHaveAttribute("action", "/ask");
+    expect(screen.getByRole("link", { name: "Apa saja yang membatalkan wudhu?" })).toHaveAttribute(
+      "href",
+      `/ask?q=${encodeURIComponent("Apa saja yang membatalkan wudhu?")}`,
+    );
+    expect(screen.getByText("Pustakawan, bukan mufti")).toBeInTheDocument();
+    expect(screen.queryByText(/resmi NU/)).not.toBeInTheDocument();
   });
 });

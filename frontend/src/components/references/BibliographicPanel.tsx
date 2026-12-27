@@ -1,4 +1,7 @@
 import type { BibliographicMetadata, VerificationBreakdown } from "@/lib/references";
+import { formatMadhhabLabel, formatSourceTypeLabel } from "@/lib/retrieval";
+
+const ARABIC_TITLE_LABEL = "Judul Arab";
 
 interface BibliographicPanelProps {
   bibliographic: BibliographicMetadata;
@@ -9,11 +12,11 @@ const VERIFICATION_ITEMS: Array<{
   key: keyof VerificationBreakdown;
   label: string;
 }> = [
-  { key: "source_metadata_verified", label: "Source metadata verified" },
-  { key: "arabic_transcription_verified", label: "Arabic transcription verified" },
-  { key: "translation_verified", label: "Translation verified" },
-  { key: "scholarly_attribution_verified", label: "Scholarly attribution verified" },
-  { key: "license_approved", label: "License approved" },
+  { key: "source_metadata_verified", label: "Judul, pengarang & halaman sudah benar" },
+  { key: "arabic_transcription_verified", label: "Teks Arab sama persis dengan kitab" },
+  { key: "translation_verified", label: "Terjemahan sudah benar" },
+  { key: "scholarly_attribution_verified", label: "Isi hukum & penisbatan sudah diperiksa ulama" },
+  { key: "license_approved", label: "Boleh ditampilkan ke publik" },
 ];
 
 export function BibliographicPanel({
@@ -21,31 +24,32 @@ export function BibliographicPanel({
   verification,
 }: BibliographicPanelProps) {
   const metadataRows: Array<{ label: string; value: string | number | null }> = [
-    { label: "Book Title", value: bibliographic.title_latin },
-    { label: "Arabic Title", value: bibliographic.title_arabic },
-    { label: "Author", value: bibliographic.author_latin ?? bibliographic.author_arabic },
-    { label: "Publisher / Institution", value: bibliographic.publisher ?? bibliographic.institution_or_publisher },
-    { label: "Edition", value: bibliographic.edition_identifier },
-    { label: "Publication Year", value: bibliographic.publication_year },
-    { label: "Volume", value: bibliographic.volume_number },
+    { label: "Judul kitab", value: bibliographic.title_latin },
+    { label: ARABIC_TITLE_LABEL, value: bibliographic.title_arabic },
+    { label: "Pengarang", value: bibliographic.author_latin ?? bibliographic.author_arabic },
+    { label: "Penerbit / lembaga", value: bibliographic.publisher ?? bibliographic.institution_or_publisher },
+    { label: "Cetakan", value: bibliographic.edition_identifier },
+    { label: "Tahun terbit", value: bibliographic.publication_year },
+    { label: "Juz", value: bibliographic.volume_number },
     {
-      label: "Printed Page",
+      label: "Halaman",
       value:
         bibliographic.printed_page_labels.length > 0
           ? bibliographic.printed_page_labels.join(", ")
           : null,
     },
-    { label: "Document Locator", value: bibliographic.locator_value },
-    { label: "Madhhab", value: bibliographic.madhhab },
+    { label: "Letak dalam dokumen", value: bibliographic.locator_value },
+    { label: "Madzhab", value: bibliographic.madhhab ? formatMadhhabLabel(bibliographic.madhhab) : null },
+    { label: "Jenis sumber", value: formatSourceTypeLabel(bibliographic.source_type) },
   ].filter((row) => row.value !== null && row.value !== "");
 
   return (
     <section
-      aria-label="Bibliographic Details and Verification Status"
+      aria-label="Keterangan kitab dan status pemeriksaan"
       className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5"
     >
       <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-        Bibliographic Details &amp; Provenance
+        Keterangan kitab
       </h2>
 
       <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -53,10 +57,10 @@ export function BibliographicPanel({
           <div key={row.label}>
             <dt className="text-xs text-[var(--ink-secondary)]">{row.label}</dt>
             <dd
-              dir={row.label === "Arabic Title" ? "rtl" : undefined}
-              lang={row.label === "Arabic Title" ? "ar" : undefined}
+              dir={row.label === ARABIC_TITLE_LABEL ? "rtl" : undefined}
+              lang={row.label === ARABIC_TITLE_LABEL ? "ar" : undefined}
               className={`mt-0.5 font-medium text-[var(--ink-primary)] ${
-                row.label === "Arabic Title" ? "font-arabic text-right text-base" : ""
+                row.label === ARABIC_TITLE_LABEL ? "font-arabic text-right text-xl" : ""
               }`}
             >
               {String(row.value)}
@@ -67,7 +71,7 @@ export function BibliographicPanel({
 
       <div className="mt-5 border-t border-[var(--surface-border)] pt-4">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-          Verification Breakdown
+          Status pemeriksaan
         </h3>
         <ul className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="verification-breakdown-list">
           {VERIFICATION_ITEMS.map(({ key, label }) => {
@@ -85,7 +89,7 @@ export function BibliographicPanel({
                       : "bg-stone-200 text-stone-700"
                   }`}
                 >
-                  {passed ? "Yes" : "Pending"}
+                  {passed ? "✔ Ya" : "Belum diperiksa"}
                 </span>
               </li>
             );

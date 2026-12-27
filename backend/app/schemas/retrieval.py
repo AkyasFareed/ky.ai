@@ -91,6 +91,9 @@ class RetrievalEvidenceItemRead(BaseModel):
     previous_passage_id: uuid.UUID | None = None
     next_passage_id: uuid.UUID | None = None
     living_reference_path: str
+    # "scholar_reviewed" | "auto_checked" ("dicek otomatis, belum diperiksa ulama") | "unreviewed"
+    review_level: str | None = None
+    risk_level: str | None = None
 
 
 class RetrievalSearchResponse(BaseModel):

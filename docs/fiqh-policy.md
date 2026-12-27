@@ -1,4 +1,22 @@
-# Fiqh & Madhhab Policy — Islamic AI
+# Fiqh & Madhhab Policy — Ky.ai
+
+> **Fokus saat ini (2026-12-27): madzhab Syafi'i dalam tradisi keilmuan Nahdlatul Ulama.**
+> Kode tetap mendukung empat madzhab (pemisahan dan filter madzhab tidak diubah), tetapi korpus
+> dan prioritas pengambilan sumber saat ini difokuskan pada kitab-kitab Syafi'i yang lazim
+> di pesantren NU serta keputusan Bahtsul Masail. Pertanyaan tentang madzhab lain dijawab
+> hanya bila rujukannya ada; jika tidak, Ky.ai menyatakan rujukannya belum tersedia.
+>
+> **Afiliasi:** Ky.ai *merujuk tradisi keilmuan NU* dan **tidak** mengklaim sebagai layanan resmi NU.
+> Sebuah posisi hanya boleh disebut "keputusan NU" bila sumbernya adalah keputusan resmi
+> (Muktamar, Munas, Konbes, atau LBM) yang tercatat dengan nomor/forum dan tahunnya.
+>
+> **Hierarki sumber** (usulan, ditetapkan final oleh Dewan Reviewer): lihat
+> [BLUEPRINT_PLATFORM_TERPERCAYA.md](BLUEPRINT_PLATFORM_TERPERCAYA.md) §2.3.
+>
+> **Aturan dua orang (berlaku sejak migrasi `20261227_0010`):** pemeriksaan teks Arab dan
+> pemeriksaan isi hukum/penisbatan wajib dilakukan dua orang berbeda; hanya reviewer ilmiah
+> (`scholar_reviewer`) yang boleh menyatakan isi hukum benar; penyetuju penerbitan harus
+> berbeda dari pemeriksa teks Arab; mengubah terjemahan/metadata membatalkan centang terkait.
 
 ## 1. Supported Legal Schools (Madhhabs)
 

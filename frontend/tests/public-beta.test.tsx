@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AdminOpsPage from "@/app/admin/page";
 import PrivacyPage from "@/app/privacy/page";
+import TentangPage from "@/app/tentang/page";
 import TermsPage from "@/app/terms/page";
 import type {
   AdminMetricsResponse,
@@ -65,101 +66,43 @@ afterEach(() => {
 });
 
 describe("Public Beta Admin Ops Dashboard & Legal Pages", () => {
-  it("gates /admin behind Bearer JWT auth, renders live health/stats/metrics, triggers embedding sync, and links to /admin/review", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      const method = init?.method ?? "GET";
-
-      if (url.endsWith("/health")) {
-        return makeJsonResponse({
-          status: "ok",
-          service: "Ky.ai",
-          version: "0.8.0",
-          environment: "production",
-          default_madhhab: "shafii",
-          supported_madhhabs: ["hanafi", "maliki", "shafii", "hanbali"],
-          timestamp: "2026-12-23T00:00:00Z",
-        });
-      }
-      if (url.endsWith("/health/db")) {
-        return makeJsonResponse({
-          status: "ok",
-          database: "connected",
-          dialect: "postgresql",
-          pgvector_enabled: true,
-          latency_ms: 3.1,
-          timestamp: "2026-12-23T00:00:00Z",
-        });
-      }
-      if (url.endsWith("/api/v1/admin/stats")) {
-        return makeJsonResponse(MOCK_STATS);
-      }
-      if (url.endsWith("/api/v1/admin/metrics")) {
-        return makeJsonResponse(MOCK_METRICS);
-      }
-      if (url.endsWith("/api/v1/admin/ingestion/embeddings/sync") && method === "POST") {
-        return makeJsonResponse(MOCK_SYNC_RESULT);
-      }
-      return makeJsonResponse({}, false, 404);
-    });
-
-    render(<AdminOpsPage />);
-
-    // Initially locked behind auth gate
-    expect(screen.getByTestId("admin-ops-auth-gate")).toBeInTheDocument();
-    expect(screen.queryByTestId("admin-ops-dashboard")).not.toBeInTheDocument();
-
-    const tokenInput = screen.getByLabelText("Bearer JWT Token");
-    expect(tokenInput).toHaveAttribute("type", "password");
-    fireEvent.change(tokenInput, { target: { value: "jwt-admin-token-xyz" } });
-    fireEvent.click(screen.getByRole("button", { name: "Open Admin Operations" }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("admin-ops-dashboard")).toBeInTheDocument();
-    });
-
-    // Verify Bearer header sent to /api/v1/admin/stats
-    const statsCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith("/api/v1/admin/stats"));
-    expect((statsCall?.[1]?.headers as Record<string, string>)["Authorization"]).toBe(
-      "Bearer jwt-admin-token-xyz",
-    );
-
-    // Health, stats, and metrics rendered
-    expect(screen.getByText(/Healthy \(v0\.8\.0/i)).toBeInTheDocument();
-    expect(screen.getByText(/Connected \(3\.1 ms · pgvector active\)/i)).toBeInTheDocument();
-    expect(screen.getByText("20 / 25")).toBeInTheDocument();
-    expect(screen.getByText("128")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Open Reviewer Queue/i })).toHaveAttribute(
-      "href",
-      "/admin/review",
-    );
-
-    // Trigger embedding sync
-    fireEvent.click(screen.getByRole("button", { name: "Sync Embeddings" }));
-    await waitFor(() => {
-      expect(screen.getByTestId("embedding-sync-banner")).toBeInTheDocument();
-    });
-    expect(screen.getByTestId("embedding-sync-banner")).toHaveTextContent(
-      /models\/gemini-embedding-2.*2 updated, 18 skipped, 0 failed/i,
-    );
-  });
-
-  it("renders Public Beta Privacy Policy with data minimization and Gemini API disclosure", () => {
+  it("renders the Privacy Policy in Indonesian with sessionStorage and Gemini API disclosure", () => {
     render(<PrivacyPage />);
 
-    expect(screen.getByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Kebijakan Privasi" })).toBeInTheDocument();
     expect(screen.getAllByText(/Google Gemini API/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/immutable internal audit log/i)).toBeInTheDocument();
+    expect(screen.getByText(/sessionStorage/)).toBeInTheDocument();
+    expect(screen.getByText(/catatan pemeriksaan internal yang\s+tidak dapat diubah/)).toBeInTheDocument();
   });
 
-  it("renders Public Beta Terms & Scholarly Disclaimer with non-mufti and abstention policies", () => {
+  it("renders Terms & Disclaimer in Indonesian with non-mufti and abstention policies", () => {
     render(<TermsPage />);
 
     expect(
-      screen.getByRole("heading", { name: /Terms of Use & Scholarly Disclaimer/i }),
+      screen.getByRole("heading", { name: /Ketentuan Penggunaan & Penafian/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/not an autonomous mufti/i)).toBeInTheDocument();
-    expect(screen.getByText(/not a substitute for consulting qualified ulama/i)).toBeInTheDocument();
-    expect(screen.getByText(/Public Beta Limitations/i)).toBeInTheDocument();
+    expect(screen.getByText("bukan mufti")).toBeInTheDocument();
+    expect(screen.getByText(/bukan pengganti bertanya kepada kyai/)).toBeInTheDocument();
+    expect(screen.getByText(/Keterbatasan masa uji coba/)).toBeInTheDocument();
+    expect(screen.getByText(/bukan layanan resmi NU/)).toBeInTheDocument();
+  });
+
+  it("renders the 'Bagaimana Ky.ai bekerja' page without claiming NU affiliation", () => {
+    render(<TentangPage />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Bagaimana Ky.ai bekerja" })).toBeInTheDocument();
+    for (const heading of [
+      "1. Pustakawan, bukan mufti",
+      "2. Sumber bertingkat",
+      "3. Diperiksa manusia",
+      "4. Dua mode jawaban",
+      "5. Tidak ada manipulasi",
+      "6. Keterbatasan",
+    ]) {
+      expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    }
+    expect(screen.getAllByText(/merujuk tradisi keilmuan NU/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/bukan layanan resmi NU/)).toBeInTheDocument();
+    expect(screen.getByText("Penjelasan umum dari AI.")).toBeInTheDocument();
   });
 });

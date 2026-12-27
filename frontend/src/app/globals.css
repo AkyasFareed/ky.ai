@@ -7,12 +7,17 @@
   --surface-subtle: #f3efe6;
   --surface-border: #e4dfd3;
   --ink-primary: #1a241f;
-  --ink-secondary: #515d56;
+  --ink-secondary: #47524b;
   --accent-primary: #195944;
   --accent-subtle: #e9f2ee;
   --highlight-fill: rgba(214, 158, 46, 0.22);
   --highlight-fill-active: rgba(214, 158, 46, 0.38);
   --highlight-stroke: #b47b16;
+}
+
+html {
+  /* Slightly larger base size: many readers use phones with large text. */
+  font-size: 106.25%;
 }
 
 body {
@@ -25,4 +30,15 @@ body {
   font-family: "Amiri", "Scheherazade New", "Noto Naskh Arabic", "Traditional Arabic", "Geeza Pro", serif;
   line-height: 2.05;
   letter-spacing: 0;
+}
+
+/* Arabic body text: never smaller than 22px so harakat stay legible. */
+.arabic-text {
+  font-size: max(22px, 1.45rem);
+  line-height: 2.2;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 2px;
 }

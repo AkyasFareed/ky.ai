@@ -27,12 +27,12 @@ export function DigitalTextPanel({
 
   return (
     <section
-      aria-label="Digital Arabic Text and Context"
+      aria-label="Teks Arab dan konteksnya"
       className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-border)] px-5 py-3.5">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-          Digital Text &amp; Context
+          Teks kitab &amp; konteksnya
         </h2>
 
         <button
@@ -46,7 +46,7 @@ export function DigitalTextPanel({
               : "border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--ink-primary)]"
           }`}
         >
-          {showTranslation ? "Hide Indonesian Translation" : "Show Indonesian Translation"}
+          {showTranslation ? "Sembunyikan terjemah" : "Tampilkan terjemah"}
         </button>
       </div>
 
@@ -54,14 +54,14 @@ export function DigitalTextPanel({
         {/* Context Before */}
         {previousPassages.length > 0 && (
           <div className="space-y-3 border-b border-dashed border-[var(--surface-border)] pb-4">
-            <p className="text-xs font-medium text-[var(--ink-secondary)]">Context before</p>
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">Sebelumnya</p>
             {previousPassages.map((item) => (
               <div
                 key={item.id}
                 onClick={() => onSelectPassage(item.id)}
                 className="cursor-pointer rounded-lg px-3 py-2 text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-bg)]"
               >
-                <p dir="rtl" lang="ar" className="font-arabic text-right text-lg">
+                <p dir="rtl" lang="ar" className="font-arabic arabic-text text-right">
                   {item.original_arabic_text}
                 </p>
               </div>
@@ -80,9 +80,9 @@ export function DigitalTextPanel({
           }`}
         >
           <div className="mb-3 flex items-center justify-between gap-2 text-xs text-[var(--ink-secondary)]">
-            <span className="font-medium text-amber-800">Cited Passage</span>
+            <span className="font-medium text-amber-800">Kutipan yang dirujuk</span>
             {currentPassage.printed_page_label && (
-              <span>Printed p. {currentPassage.printed_page_label}</span>
+              <span>Hal. {currentPassage.printed_page_label}</span>
             )}
           </div>
 
@@ -90,7 +90,7 @@ export function DigitalTextPanel({
             dir="rtl"
             lang="ar"
             data-testid="arabic-original-text"
-            className="font-arabic text-right text-2xl text-[var(--ink-primary)]"
+            className="font-arabic arabic-text text-right text-[var(--ink-primary)]"
           >
             {currentPassage.original_arabic_text}
           </p>
@@ -103,15 +103,15 @@ export function DigitalTextPanel({
               {hasVerifiedTranslation ? (
                 <>
                   <p className="text-xs font-medium uppercase tracking-wide text-[var(--accent-primary)]">
-                    Verified Indonesian Translation
+                    Terjemah (sudah diperiksa)
                   </p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-primary)]">
+                  <p className="mt-1.5 text-base leading-relaxed text-[var(--ink-primary)]">
                     {currentPassage.indonesian_translation}
                   </p>
                 </>
               ) : (
                 <p className="text-xs italic text-[var(--ink-secondary)]">
-                  Verified Indonesian translation is not yet available for this passage.
+                  Terjemahan yang sudah diperiksa belum tersedia untuk kutipan ini.
                 </p>
               )}
             </div>
@@ -121,14 +121,14 @@ export function DigitalTextPanel({
         {/* Context After */}
         {nextPassages.length > 0 && (
           <div className="space-y-3 border-t border-dashed border-[var(--surface-border)] pt-4">
-            <p className="text-xs font-medium text-[var(--ink-secondary)]">Context after</p>
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">Sesudahnya</p>
             {nextPassages.map((item) => (
               <div
                 key={item.id}
                 onClick={() => onSelectPassage(item.id)}
                 className="cursor-pointer rounded-lg px-3 py-2 text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-bg)]"
               >
-                <p dir="rtl" lang="ar" className="font-arabic text-right text-lg">
+                <p dir="rtl" lang="ar" className="font-arabic arabic-text text-right">
                   {item.original_arabic_text}
                 </p>
               </div>

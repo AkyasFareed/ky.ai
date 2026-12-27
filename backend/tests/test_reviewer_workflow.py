@@ -42,6 +42,8 @@ def _create_book_staging_payload(arabic: str, *, page: int = 12) -> dict[str, ob
 def test_reviewer_queue_correction_workflow_immutability_audit_and_import(
     client: TestClient,
     admin_headers: dict[str, str],
+    curator_headers: dict[str, str],
+    scholar_headers: dict[str, str],
 ) -> None:
     original_arabic = "SYNTHETIC: شُرُوطُ التَّيَمُّمِ الصَّعِيدُ الطَّاهِرُ"
 
@@ -117,23 +119,30 @@ def test_reviewer_queue_correction_workflow_immutability_audit_and_import(
             "source_metadata_verified": True,
             "text_transcription_verified": True,
             "translation_verified": True,
-            "scholarly_attribution_verified": True,
             "license_status": "approved",
             "license_evidence": "SYNTHETIC-LICENSE-PROOF-2026",
             "indonesian_translation": "SYNTHETIC: Syarat tayammum adalah debu suci.",
         },
-        headers=admin_headers,
+        headers=curator_headers,
     )
     assert val_resp.status_code == 200
     val_body = val_resp.json()
     assert val_body["original_arabic_text"] == original_arabic
     assert val_body["validation_errors_json"] == []
 
-    # 5. Approve staging record
+    # Scholarly attribution is verified by a different, registered scholar
+    scholar_resp = client.patch(
+        f"/api/v1/admin/ingestion/staging/{record_id}/validation",
+        json={"scholarly_attribution_verified": True},
+        headers=scholar_headers,
+    )
+    assert scholar_resp.status_code == 200
+
+    # 5. Approve staging record (by someone other than the transcription verifier)
     approve_resp = client.post(
         f"/api/v1/admin/ingestion/staging/{record_id}/decision",
         json={"decision": "approved", "notes": "All 5 verification gates passed."},
-        headers=admin_headers,
+        headers=scholar_headers,
     )
     assert approve_resp.status_code == 200
     assert approve_resp.json()["staging_status"] == "approved"
@@ -174,7 +183,7 @@ def test_reviewer_queue_correction_workflow_immutability_audit_and_import(
     assert audit_body["staging_record_id"] == record_id
     assert audit_body["imported_passage_id"] == passage_id
     event_types = [ev["event_type"] for ev in audit_body["items"]]
-    assert len(event_types) == 5
+    assert len(event_types) == 6
     assert set(event_types) == {
         "ingestion.staging_created",
         "ingestion.staging_correction_requested",

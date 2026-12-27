@@ -1,23 +1,15 @@
 # Public Beta Readiness Report — Ky.ai
 
-> **Assessment Date:** 2026-12-23  
-> **Overall Status:** **Software & Live E2E Pipeline READY FOR OWNER CLOUD CUTOVER.** Public Beta is **NOT YET LIVE** because Gate D (cloud provisioning) and Gate E (production curated corpus) require project owner credentials and scholarly curation.
+> **Assessment Date:** 2026-12-27 (menggantikan penilaian 2026-12-23)
+> **Status:** Perangkat lunak untuk pengisian korpus otomatis, dua mode jawaban, login reviewer, dan aturan dua orang **sudah selesai dan teruji secara lokal**. Versi ini **belum di-deploy** dan database produksi **belum terisi**. Beta publik **terbatas** layak dibuka setelah langkah B di [OWNER_ACTIONS.md](OWNER_ACTIONS.md) selesai, dengan label 🟡 "dicek otomatis, belum diperiksa ulama" tampil pada semua jawaban dari kitab.
 
----
+| Gate | Status | Bukti nyata / yang memblokir |
+| :---: | :---: | :--- |
+| **A. Perangkat lunak, tes, build** | **LULUS** | `pytest` 224/224, `ruff` 0, `vitest` 47/47, `tsc` 0, `next build` 11 rute; satu head Alembic `20261227_0012` |
+| **B. DB & pipeline (teknis)** | **LULUS (lokal)** | PG16 + pgvector lokal: migrasi `0001→0012` berhasil; akuisisi nyata Syamilah → 80 kutipan publik; embedding Gemini nyata; jawaban Mode B nyata dengan cakupan kutipan 1.0 |
+| **C. Keamanan keagamaan** | **LULUS (dengan catatan)** | Jawaban hukum tanpa bukti → abstain; Mode A dilarang menyebut kitab atau halaman (uji adversarial); topik berat → eskalasi; pertanyaan berisi upaya prompt injection → abstain. Catatan: Mode A masih bisa memuat kata normatif halus (lihat KNOWN_LIMITATIONS) |
+| **D. Deploy cloud** | **BELUM** | Backend/frontend versi lama sudah ada di Vercel, tetapi migrasi `0010–0012` dan env baru (`JWT_SECRET_KEY`, `ACQUISITION_CRON_SECRET`) belum terpasang. Lihat OWNER_ACTIONS §B |
+| **E. Korpus produksi** | **BELUM (otomatis setelah D)** | Produksi masih 0 kutipan. Setelah deploy, cron mengisi korpus otomatis dalam batas kuota harian (default 300 panggilan MCP, 500 embedding per hari) |
+| **F. Pemeriksaan ulama** | **BELUM** | Belum ada kutipan `scholar_reviewed`. Belum ada akun kyai/ustadz terdaftar maupun Dewan Reviewer |
 
-## Gate-by-Gate Readiness Evaluation
-
-| Gate | Description | Status | Honest Evidence / Blocking Items |
-| :---: | :--- | :---: | :--- |
-| **Gate A** | **Core Software, Tests, Build & Security** | **PASSED** | `pytest` 63/63, `ruff` 0, `vitest` 21/21, `tsc` 0, native Vercel `next build` 10/10 pages, zero hardcoded or `NEXT_PUBLIC_*` secrets, `httpx` API-key leak fixed & verified |
-| **Gate B** | **Database, Backup/Restore & Live Pipeline (Technical)** | **PASSED** | Live PG16 `0001 -> 0009` + downgrade/re-upgrade, real `pg_dump -Fc -> pg_restore` 100% integrity, 20-req concurrent test 20/20 HTTP 200, burst `429` rate limit, live Shamela MCP + live `gemini-embedding-2` + live `gemini-3.5-flash` E2E passed |
-| **Gate C** | **Scholarly Safety, Abstention & Legal/UX Readiness** | **PASSED** | Strict Retrieval-First abstention (0 LLM calls on out-of-corpus), `citation_coverage=1.0` DB-only citations, verbatim Arabic preservation, high-stakes scholar escalation, XML prompt-injection defense, `/privacy` & `/terms` non-mufti disclaimers live in build |
-| **Gate D** | **Live Cloud Deployment & Infrastructure Verification** | **NOT YET LIVE (Blocked on Owner)** | `render.yaml` & `frontend/vercel.json` validated locally, but live Neon PG16, Render backend, Vercel frontend, Cloudflare R2 private bucket, and production OIDC IdP (`RS256` JWKS) have **not** been provisioned or smoke-tested yet |
-| **Gate E** | **Persistent Curated Corpus & Real Fiqh Evaluation** | **NOT YET LIVE (Blocked on Owner / Reviewers)** | Ephemeral E2E container was cleaned up on exit; persistent production DB currently has **0 real curated kitab passages** and real-corpus IR benchmarks (`evaluation.py`) have not been run yet |
-
----
-
-## Go-Live Sequence for Project Owner
-1. Execute `docs/LIVE_DEPLOYMENT_CHECKLIST.md` to clear **Gate D** (Neon + OIDC IdP + Cloudflare R2 + Render + Vercel).
-2. Execute `docs/SHAMELA_INGESTION_GUIDE.md` with qualified reviewers to import initial licensed classical Shafi'i passages and sync embeddings to clear **Gate E**.
-3. Run live smoke tests against the production URLs and open Public Beta traffic.
+**Tidak boleh diklaim:** beta untuk publik tanpa batasan, "fatwa", "resmi NU", atau akurasi keagamaan terukur. Metrik akurasi nyata menunggu bank soal yang ditinjau ulama.

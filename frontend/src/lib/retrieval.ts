@@ -4,6 +4,7 @@ import type { VerificationBreakdown } from "@/lib/references";
 export type RetrievalMadhhabFilter = "shafii" | "hanafi" | "maliki" | "hanbali" | "all";
 export type LanguagePreference = "auto" | "ar" | "id";
 export type EvidenceStatus = "sufficient" | "low_confidence" | "insufficient_evidence";
+export type ReviewLevel = "scholar_reviewed" | "auto_checked";
 
 export interface RetrievalSearchRequest {
   query: string;
@@ -44,6 +45,8 @@ export interface RetrievalResultItem {
   previous_passage_id: string | null;
   next_passage_id: string | null;
   living_reference_path: string;
+  /** New (optional): human-review depth of this passage. */
+  review_level?: ReviewLevel | null;
 }
 
 export interface RetrievalSearchResponse {
@@ -73,16 +76,16 @@ export const MADHHAB_FILTER_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   ...SUPPORTED_MADHHABS,
-  { id: "all", label: "All Madhhabs" },
+  { id: "all", label: "Semua madzhab" },
 ];
 
 export const LANGUAGE_PREFERENCE_OPTIONS: ReadonlyArray<{
   id: LanguagePreference;
   label: string;
 }> = [
-  { id: "auto", label: "Auto" },
-  { id: "id", label: "Indonesian" },
-  { id: "ar", label: "Arabic" },
+  { id: "auto", label: "Otomatis" },
+  { id: "id", label: "Bahasa Indonesia" },
+  { id: "ar", label: "Bahasa Arab" },
 ];
 
 const ARABIC_SCRIPT_REGEX = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -93,13 +96,56 @@ export function containsArabicScript(text: string): boolean {
 
 export function formatMadhhabLabel(madhhab: string | null | undefined): string {
   if (!madhhab) {
-    return "Unspecified Madhhab";
+    return "Madzhab tidak disebut";
   }
   const match = MADHHAB_FILTER_OPTIONS.find((item) => item.id === madhhab.toLowerCase());
   if (match) {
     return match.label;
   }
   return madhhab.charAt(0).toUpperCase() + madhhab.slice(1);
+}
+
+const SOURCE_TYPE_LABELS: Record<string, string> = {
+  classical_book: "Kitab",
+  bahtsul_masail: "Keputusan Bahtsul Masail",
+  institutional_fatwa: "Fatwa lembaga",
+  community_qa: "Tanya-jawab komunitas (bukan fatwa resmi)",
+  scholarly_article: "Tulisan ilmiah",
+  research_publication: "Karya penelitian",
+  other_approved: "Sumber lain yang disetujui",
+};
+
+/** Plain-language label for a source type; unknown values are shown as-is (humanised). */
+export function formatSourceTypeLabel(sourceType: string | null | undefined): string | null {
+  if (!sourceType) return null;
+  return SOURCE_TYPE_LABELS[sourceType] ?? sourceType.replace(/_/g, " ");
+}
+
+export interface ReviewLevelDisplay {
+  label: string;
+  description: string;
+  className: string;
+}
+
+/** Plain-language badge for a passage's review level; null when the API did not say. */
+export function describeReviewLevel(
+  reviewLevel: ReviewLevel | string | null | undefined,
+): ReviewLevelDisplay | null {
+  if (reviewLevel === "scholar_reviewed") {
+    return {
+      label: "✓ Diperiksa ulama",
+      description: "Kutipan ini sudah diperiksa oleh reviewer/ulama.",
+      className: "border-emerald-300 bg-emerald-50 text-emerald-900",
+    };
+  }
+  if (reviewLevel === "auto_checked") {
+    return {
+      label: "Dicek otomatis",
+      description: "Kutipan ini dicek otomatis oleh sistem, belum diperiksa ulama.",
+      className: "border-amber-300 bg-amber-50 text-amber-900",
+    };
+  }
+  return null;
 }
 
 export async function searchEvidence(
@@ -120,7 +166,7 @@ export async function searchEvidence(
   });
 
   if (!response.ok) {
-    let detail = `Search request failed with status ${response.status}.`;
+    let detail = `Pencarian gagal (kode ${response.status}).`;
     try {
       const errorPayload = (await response.json()) as { detail?: string; message?: string };
       if (typeof errorPayload.detail === "string" && errorPayload.detail.trim()) {

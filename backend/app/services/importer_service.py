@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.logging import request_id_ctx
 from app.core.security import ActorContext
+from app.integrations.shamela.adapter import compute_content_hash
 from app.models.book import Book, Edition, Volume
 from app.models.enums import LicenseStatus, SourceType, StagingStatus, VerificationStatus
 from app.models.ingestion import IngestionStagingRecord
@@ -18,7 +19,7 @@ from app.models.source import Document, Source
 from app.models.system import AuditEvent
 from app.repositories.ingestion_repository import IngestionRepository
 from app.schemas.ingestion import ImportResultResponse
-from app.services.curation_service import validate_staging_record
+from app.services.curation_service import four_eyes_violations, validate_staging_record
 
 
 class KnowledgeImporterService:
@@ -212,6 +213,9 @@ class KnowledgeImporterService:
         errors = validate_staging_record(record)
         if errors:
             raise ConflictError(f"Staging record failed curation validation: {errors}")
+        four_eyes = four_eyes_violations(record)
+        if four_eyes:
+            raise ConflictError(" ".join(four_eyes))
 
         try:
             source = self._get_or_create_source(record)
@@ -264,6 +268,11 @@ class KnowledgeImporterService:
                 scholarly_attribution_verified=record.scholarly_attribution_verified,
                 verification_status=passage_verif,
                 content_hash=record.content_hash,
+                review_level=(
+                    "scholar_reviewed"
+                    if record.text_transcription_verified and record.scholarly_attribution_verified
+                    else "unreviewed"
+                ),
             )
             self._db.add(passage)
             self._db.flush()
@@ -328,3 +337,179 @@ class KnowledgeImporterService:
         except Exception:
             self._db.rollback()
             raise
+
+
+    # ------------------------------------------------------------------------------
+    # Automated path (knowledge acquisition). Separate from the human path above:
+    # it never sets human verification flags and never reuses human-path sources.
+    # ------------------------------------------------------------------------------
+    def import_auto_checked(
+        self,
+        record: IngestionStagingRecord,
+        *,
+        source_key: str,
+        book_title: str,
+        author_name: str,
+        license_evidence: str | None,
+        check_report: dict[str, object],
+        risk_level: str,
+        actor: ActorContext,
+        commit: bool = False,
+    ) -> Passage:
+        """Import a record that passed all automated checks with an approved book licence.
+
+        Creates a dedicated Source/Book/Edition (keyed by ``source_key``, e.g.
+        ``shamela:9851``) with verification_status='pending' (no human verified it) and
+        license_status='approved' (book-level licence decision). The passage gets
+        review_level='auto_checked'; human flags stay False.
+        """
+        if record.imported_passage_id is not None:
+            raise ConflictError(f"Staging record '{record.id}' has already been imported.")
+        if record.license_status != LicenseStatus.APPROVED.value or record.metadata_only:
+            raise ConflictError("Automated import requires an approved, non-metadata-only licence.")
+        if record.content_hash != compute_content_hash(record.original_arabic_text):
+            raise ConflictError("content_hash does not match original_arabic_text.")
+
+        source_name = f"{book_title} [{source_key}]"[:255]
+        source = self._db.scalar(
+            select(Source).where(Source.name == source_name, Source.source_type == record.source_type)
+        )
+        if source is None:
+            source = Source(
+                name=source_name,
+                source_type=record.source_type,
+                institution_or_publisher=record.publisher,
+                author_or_organization=author_name,
+                madhhab=record.madhhab,
+                url_or_storage_ref=record.external_source_url,
+                license_status=LicenseStatus.APPROVED.value,
+                license_notes=license_evidence,
+                verification_status=VerificationStatus.PENDING.value,
+                metadata_json={
+                    "provider": record.provider,
+                    "acquisition_source_key": source_key,
+                    "review_level": "auto_checked",
+                },
+            )
+            self._db.add(source)
+            self._db.flush()
+
+        edition_id = volume_id = None
+        pages: list[Page] = []
+        if record.source_type == SourceType.CLASSICAL_BOOK.value:
+            book = self._db.scalar(
+                select(Book).where(Book.source_id == source.id, Book.title_arabic == book_title)
+            )
+            if book is None:
+                book = Book(
+                    source_id=source.id,
+                    title_arabic=book_title,
+                    # No transliteration is fabricated: the supplied (Arabic) title is reused.
+                    title_latin=book_title,
+                    author_arabic=author_name,
+                    author_latin=author_name,
+                    madhhab=record.madhhab,
+                    verification_status=VerificationStatus.PENDING.value,
+                )
+                self._db.add(book)
+                self._db.flush()
+            ed_ident = record.edition_identifier or source_key
+            fingerprint = hashlib.sha256(f"auto|{book.id}|{ed_ident}".encode()).hexdigest()
+            edition = self._db.scalar(select(Edition).where(Edition.edition_fingerprint == fingerprint))
+            if edition is None:
+                edition = Edition(
+                    book_id=book.id,
+                    edition_identifier=ed_ident,
+                    edition_fingerprint=fingerprint,
+                    publisher=record.publisher or f"{record.provider} (edisi digital)",
+                    total_volumes=max(1, record.volume_number or 1),
+                    license_status=LicenseStatus.APPROVED.value,
+                    verification_status=VerificationStatus.PENDING.value,
+                )
+                self._db.add(edition)
+                self._db.flush()
+            vol_num = record.volume_number or 1
+            volume = self._db.scalar(
+                select(Volume).where(Volume.edition_id == edition.id, Volume.volume_number == vol_num)
+            )
+            if volume is None:
+                volume = Volume(edition_id=edition.id, volume_number=vol_num)
+                self._db.add(volume)
+                self._db.flush()
+            for p_num in list(record.page_numbers_json or []):
+                page = self._db.scalar(
+                    select(Page).where(Page.volume_id == volume.id, Page.page_number == p_num)
+                )
+                if page is None:
+                    page = Page(
+                        edition_id=edition.id,
+                        volume_id=volume.id,
+                        page_number=p_num,
+                        printed_page_label=record.printed_page_label or str(p_num),
+                    )
+                    self._db.add(page)
+                    self._db.flush()
+                pages.append(page)
+            edition_id, volume_id = edition.id, volume.id
+
+        passage = Passage(
+            source_id=source.id,
+            edition_id=edition_id,
+            volume_id=volume_id,
+            page_id=pages[0].id if pages else None,
+            locator_type=record.locator_type,
+            locator_value=record.locator_value or record.external_reference_id,
+            original_arabic_text=record.original_arabic_text,
+            normalized_search_text=record.normalized_search_text,
+            indonesian_translation=None,
+            translation_verification_status=VerificationStatus.PENDING.value,
+            madhhab=record.madhhab,
+            text_transcription_verified=False,
+            scholarly_attribution_verified=False,
+            verification_status=VerificationStatus.PENDING.value,
+            content_hash=record.content_hash,
+            review_level="auto_checked",
+            auto_checks_passed=True,
+            auto_check_report=check_report,
+            risk_level=risk_level,
+        )
+        self._db.add(passage)
+        self._db.flush()
+        for order_idx, page in enumerate(pages, start=1):
+            max_seq = self._db.scalar(
+                select(func.coalesce(func.max(PassagePage.sequence_on_page), 0)).where(
+                    PassagePage.page_id == page.id
+                )
+            )
+            self._db.add(
+                PassagePage(
+                    passage_id=passage.id,
+                    page_id=page.id,
+                    edition_id=edition_id,
+                    volume_id=volume_id,
+                    page_order=order_idx,
+                    sequence_on_page=int(max_seq or 0) + 1,
+                )
+            )
+        record.imported_passage_id = passage.id
+        record.imported_at = datetime.now(UTC)
+        self._db.add(
+            AuditEvent(
+                event_type="acquisition.auto_imported",
+                actor_type=actor.actor_type,
+                actor_id=actor.actor_id,
+                resource_type="passage",
+                resource_id=str(passage.id),
+                request_id=request_id_ctx.get(),
+                payload={
+                    "staging_record_id": str(record.id),
+                    "source_key": source_key,
+                    "review_level": "auto_checked",
+                    "risk_level": risk_level,
+                },
+            )
+        )
+        self._db.flush()
+        if commit:
+            self._db.commit()
+        return passage

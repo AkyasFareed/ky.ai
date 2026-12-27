@@ -1,6 +1,7 @@
 """Official MCP Python SDK Streamable HTTP client for Maktabah al-Shamela."""
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -16,11 +17,33 @@ from app.integrations.shamela.exceptions import (
     ShamelaError,
     ShamelaRateLimitError,
     ShamelaTimeoutError,
+    ShamelaToolResultError,
     ShamelaUnavailableError,
 )
 from app.integrations.shamela.schemas import DiscoveredToolInfo, ShamelaConnectionStatus
 
 logger = logging.getLogger(__name__)
+
+
+def _first_leaf_exception(exc: BaseException) -> BaseException:
+    """Return the first non-group exception inside (possibly nested) exception groups."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return exc
+
+
+def _tool_error_details(result: Any) -> dict[str, Any]:
+    """Extract the server's structured error ({"error": code, "message": ...}) if present."""
+    for block in getattr(result, "content", None) or []:
+        text = getattr(block, "text", None)
+        if isinstance(text, str) and text.strip():
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                return {"message": text[:500]}
+            if isinstance(parsed, dict):
+                return {k: parsed.get(k) for k in ("error", "message") if k in parsed}
+    return {}
 
 
 class ShamelaMCPClient:
@@ -128,6 +151,33 @@ class ShamelaMCPClient:
                 raise last_exc from exc
             except ShamelaError:
                 raise
+            except BaseExceptionGroup as group:
+                # anyio task groups inside the MCP SDK wrap errors raised in the session.
+                leaf = _first_leaf_exception(group)
+                if isinstance(leaf, ShamelaError):
+                    raise leaf from group
+                if isinstance(leaf, httpx.HTTPStatusError) and leaf.response.status_code == 429:
+                    last_exc = ShamelaRateLimitError()
+                    if attempt < attempts:
+                        await asyncio.sleep(min(self._config.retry_backoff_sec * attempt, 5.0))
+                        continue
+                    raise last_exc from group
+                if isinstance(leaf, (httpx.ConnectError, httpx.NetworkError, OSError, TimeoutError)):
+                    last_exc = ShamelaUnavailableError(
+                        f"Unable to reach Shamela MCP endpoint during '{operation_name}'."
+                    )
+                    if attempt < attempts:
+                        await asyncio.sleep(self._config.retry_backoff_sec * attempt)
+                        continue
+                    raise last_exc from group
+                logger.error(
+                    "Unexpected Shamela MCP error on %s: %s",
+                    operation_name,
+                    type(leaf).__name__,
+                )
+                raise ShamelaUnavailableError(
+                    f"Shamela MCP operation '{operation_name}' failed: {type(leaf).__name__}."
+                ) from group
             except Exception as exc:
                 logger.error(
                     "Unexpected Shamela MCP error on %s: %s",
@@ -201,7 +251,7 @@ class ShamelaMCPClient:
                 await session.initialize()
                 result = await session.call_tool(tool_name, arguments)
                 if getattr(result, "isError", False):
-                    raise ShamelaError(f"Shamela MCP tool '{tool_name}' returned an error response.")
+                    raise ShamelaToolResultError(tool_name, _tool_error_details(result))
 
                 structured = getattr(result, "structuredContent", None)
                 if isinstance(structured, dict):
