@@ -50,29 +50,29 @@ export function ScanViewerPanel({
 
   return (
     <section
-      aria-label="Original Scanned Page Viewer"
+      aria-label="Scan halaman kitab"
       className="flex flex-col rounded-xl border border-[var(--surface-border)] bg-[var(--surface-paper)]"
     >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-border)] px-4 py-3">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-            Scanned Page
+            Scan halaman
           </span>
           {currentPage && (
             <span className="rounded bg-[var(--surface-subtle)] px-2 py-0.5 text-xs text-[var(--ink-secondary)]">
-              Printed p. {currentPage.printed_page_label ?? currentPage.page_number}
+              Hal. {currentPage.printed_page_label ?? currentPage.page_number}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5" role="group" aria-label="Zoom controls">
+        <div className="flex items-center gap-1.5" role="group" aria-label="Perbesar atau perkecil">
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(MIN_ZOOM, Number((z - ZOOM_STEP).toFixed(2))))}
             disabled={zoom <= MIN_ZOOM}
             className="rounded border border-[var(--surface-border)] bg-white px-2 py-1 text-xs font-medium text-[var(--ink-primary)] disabled:opacity-40"
-            aria-label="Zoom out"
+            aria-label="Perkecil"
           >
             −
           </button>
@@ -84,7 +84,7 @@ export function ScanViewerPanel({
             onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Number((z + ZOOM_STEP).toFixed(2))))}
             disabled={zoom >= MAX_ZOOM}
             className="rounded border border-[var(--surface-border)] bg-white px-2 py-1 text-xs font-medium text-[var(--ink-primary)] disabled:opacity-40"
-            aria-label="Zoom in"
+            aria-label="Perbesar"
           >
             +
           </button>
@@ -93,7 +93,7 @@ export function ScanViewerPanel({
             onClick={handleResetView}
             className="rounded border border-[var(--surface-border)] bg-white px-2 py-1 text-xs text-[var(--ink-secondary)]"
           >
-            Reset
+            Ukuran awal
           </button>
         </div>
       </div>
@@ -116,19 +116,19 @@ export function ScanViewerPanel({
         {!currentPage ? (
           <div className="flex min-h-72 items-center justify-center rounded-lg border border-dashed border-[var(--surface-border)] bg-[var(--surface-card)] p-6 text-center">
             <p className="max-w-sm text-sm text-[var(--ink-secondary)]">
-              This source does not use printed book pages (e.g., institutional fatwa or digital
-              document). Refer to the digital text and bibliographic locator.
+              Sumber ini tidak memakai halaman kitab cetak (misalnya fatwa lembaga atau dokumen
+              digital). Silakan lihat teks dan keterangan sumbernya.
             </p>
           </div>
         ) : !hasDisplayableScan ? (
           <div className="flex min-h-72 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--surface-border)] bg-[var(--surface-card)] p-6 text-center">
             <p className="text-sm font-medium text-[var(--ink-primary)]">
-              Scanned page image unavailable
+              Scan halaman belum tersedia
             </p>
             <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-secondary)]">
-              No publicly licensed scanned asset is configured for printed page{" "}
-              {currentPage.printed_page_label ?? currentPage.page_number}. The verified digital text
-              remains available alongside bibliographic provenance.
+              Gambar scan untuk halaman{" "}
+              {currentPage.printed_page_label ?? currentPage.page_number} belum tersedia atau belum
+              boleh ditampilkan. Teks kitab dan keterangannya tetap bisa dibaca.
             </p>
           </div>
         ) : (
@@ -146,7 +146,7 @@ export function ScanViewerPanel({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={asset?.url ?? ""}
-                alt={`Scanned book page ${currentPage.printed_page_label ?? currentPage.page_number}`}
+                alt={`Scan halaman kitab ${currentPage.printed_page_label ?? currentPage.page_number}`}
                 className="h-full w-full object-contain"
                 draggable={false}
               />
@@ -165,7 +165,7 @@ export function ScanViewerPanel({
                     key={anchor.id}
                     type="button"
                     data-testid={`scan-anchor-${anchor.id}`}
-                    aria-label={`Highlight region ${idx + 1} for cited passage`}
+                    aria-label={`Tandai bagian ${idx + 1} dari kutipan`}
                     aria-pressed={isSelected}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -196,27 +196,26 @@ export function ScanViewerPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--surface-border)] px-4 py-3 text-xs">
         <div className="text-[var(--ink-secondary)]">
           {currentPage && currentPage.anchors.length === 0 ? (
-            <span>No verified visual highlight anchor is available for this page yet.</span>
+            <span>Belum ada penanda letak kutipan pada halaman ini.</span>
           ) : currentPage ? (
             <span>
-              {currentPage.anchors.length} verified highlight{" "}
-              {currentPage.anchors.length === 1 ? "region" : "regions"} on this page
+              {currentPage.anchors.length} penanda letak kutipan di halaman ini
             </span>
           ) : null}
         </div>
 
         {pages.length > 1 && (
-          <nav aria-label="Multi-page passage navigation" className="flex items-center gap-2">
+          <nav aria-label="Pindah halaman" className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => handlePageChange(activePageIndex - 1)}
               disabled={activePageIndex <= 0}
               className="rounded border border-[var(--surface-border)] bg-white px-2.5 py-1 font-medium text-[var(--ink-primary)] disabled:opacity-40"
             >
-              Previous Page
+              Halaman sebelumnya
             </button>
             <span className="font-mono text-[var(--ink-secondary)]">
-              Page {activePageIndex + 1} of {pages.length}
+              Halaman {activePageIndex + 1} dari {pages.length}
             </span>
             <button
               type="button"
@@ -224,7 +223,7 @@ export function ScanViewerPanel({
               disabled={activePageIndex >= pages.length - 1}
               className="rounded border border-[var(--surface-border)] bg-white px-2.5 py-1 font-medium text-[var(--ink-primary)] disabled:opacity-40"
             >
-              Next Page
+              Halaman berikutnya
             </button>
           </nav>
         )}

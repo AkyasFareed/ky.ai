@@ -11,6 +11,9 @@ class SourceType(StrEnum):
     BAHTSUL_MASAIL = "bahtsul_masail"
     SCHOLARLY_ARTICLE = "scholarly_article"
     RESEARCH_PUBLICATION = "research_publication"
+    # Community scholarly Q&A forums (e.g. PISS-KTB): answers by asatidz citing kitab.
+    # Never treated as an institutional fatwa or as a madhhab's relied-upon position.
+    COMMUNITY_QA = "community_qa"
     OTHER_APPROVED = "other_approved"
 
 

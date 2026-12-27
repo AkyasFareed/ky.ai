@@ -88,7 +88,7 @@ export function LivingReferenceViewer({
     <div className="space-y-6">
       <header className="space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-          Living References
+          Halaman Kitab
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
           {reference.bibliographic.title_latin ?? reference.bibliographic.source_name}
@@ -104,14 +104,14 @@ export function LivingReferenceViewer({
       <div className="lg:hidden">
         <div
           role="tablist"
-          aria-label="Living Reference view sections"
+          aria-label="Bagian halaman kitab"
           className="grid grid-cols-3 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-subtle)] p-1"
         >
           {(
             [
               { id: "scan", label: "Scan" },
-              { id: "text", label: "Digital Text" },
-              { id: "details", label: "Details" },
+              { id: "text", label: "Teks" },
+              { id: "details", label: "Keterangan" },
             ] as const
           ).map((tab) => (
             <button

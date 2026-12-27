@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.answers.gemini_client import GeneratedAnswerPayload
+from app.answers.labels import REVIEW_LEVEL_TEXT, authority_of, review_level_of, source_type_of
 from app.retrieval.hybrid import HybridEvidenceItem
 from app.schemas.answers import AnswerCitationRead, VerifiedClaimRead
 
@@ -28,6 +29,9 @@ class VerificationResult:
 
 def build_db_citation_card(item: HybridEvidenceItem) -> AnswerCitationRead:
     """Construct a public-safe citation card strictly from DB-retrieved evidence."""
+    review_level = review_level_of(item)
+    source_type = source_type_of(item)
+    authority_type, authority_label = authority_of(source_type)
     return AnswerCitationRead(
         passage_id=item.passage_id,
         original_arabic_text=item.original_arabic_text,
@@ -44,6 +48,11 @@ def build_db_citation_card(item: HybridEvidenceItem) -> AnswerCitationRead:
         printed_page_labels=list(item.printed_page_labels),
         locator_value=item.locator_value,
         living_reference_path=item.living_reference_path,
+        review_level=review_level,
+        review_label=REVIEW_LEVEL_TEXT[review_level],
+        source_type=source_type,
+        authority_type=authority_type,
+        authority_label=authority_label,
     )
 
 

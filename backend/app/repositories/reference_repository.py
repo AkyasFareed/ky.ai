@@ -9,6 +9,7 @@ from app.models.book import Book, Edition, Volume
 from app.models.enums import LicenseStatus, VerificationStatus
 from app.models.knowledge import Page, PageAnchor, Passage, PassagePage
 from app.models.source import Document, Source
+from app.retrieval.eligibility import apply_public_passage_eligibility
 
 
 class ReferenceRepository:
@@ -22,20 +23,25 @@ class ReferenceRepository:
         passage_id: uuid.UUID,
     ) -> tuple[Passage, Source, Document | None, Book | None, Edition | None, Volume | None] | None:
         """Fetch a passage only when its source, book/edition, and passage are publicly eligible."""
+        # Single source of truth for public eligibility (human-reviewed OR auto-checked path).
+        eligible_id = self._db.scalar(
+            apply_public_passage_eligibility(select(Passage.id).where(Passage.id == passage_id))
+        )
+        if eligible_id is None:
+            return None
         passage = self._db.get(Passage, passage_id)
-        if (
-            passage is None
-            or passage.verification_status != VerificationStatus.VERIFIED.value
-            or not passage.text_transcription_verified
-            or not passage.scholarly_attribution_verified
-        ):
+        if passage is None:
             return None
 
         source = self._db.get(Source, passage.source_id)
+        is_auto_checked = getattr(passage, "review_level", None) == "auto_checked"
         if (
             source is None
             or source.license_status != LicenseStatus.APPROVED.value
-            or source.verification_status != VerificationStatus.VERIFIED.value
+            or (
+                not is_auto_checked
+                and source.verification_status != VerificationStatus.VERIFIED.value
+            )
         ):
             return None
 

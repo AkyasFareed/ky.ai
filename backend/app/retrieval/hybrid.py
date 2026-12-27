@@ -105,6 +105,9 @@ class HybridEvidenceItem:
     publisher: str | None = None
     publication_year: int | None = None
     volume_id: uuid.UUID | None = None
+    # "scholar_reviewed" (human gates) | "auto_checked" (automated checks only) | "unreviewed"
+    review_level: str | None = None
+    risk_level: str | None = None
 
 
 @dataclass(frozen=True)
@@ -333,6 +336,8 @@ class HybridRetrievalEngine:
                     previous_passage_id=passage.previous_passage_id,
                     next_passage_id=passage.next_passage_id,
                     living_reference_path=f"/references/{passage.id}",
+                    review_level=passage.review_level,
+                    risk_level=passage.risk_level,
                     institution_or_publisher=(
                         source.institution_or_publisher if source else None
                     ),

@@ -38,6 +38,7 @@ def test_ingestion_endpoints_require_admin_auth(client: TestClient) -> None:
 def test_staging_dedup_licensing_curation_and_multipage_import(
     client: TestClient,
     admin_headers: dict[str, str],
+    scholar_headers: dict[str, str],
     test_engine: Engine,
 ) -> None:
     # 1. Stage a multi-page classical book candidate
@@ -98,11 +99,20 @@ def test_staging_dedup_licensing_curation_and_multipage_import(
     assert val_resp.status_code == 200
     assert val_resp.json()["validation_errors_json"] == []
 
-    # 6. Approve and execute controlled multi-page import
-    app_resp = client.post(
+    # 6. Four-eyes: the actor who verified the Arabic text cannot also approve publication
+    self_approve = client.post(
         f"/api/v1/admin/ingestion/staging/{record_id}/decision",
         json={"decision": "approved"},
         headers=admin_headers,
+    )
+    assert self_approve.status_code == 409
+    assert "dua orang" in self_approve.json()["error"]["message"].lower()
+
+    # 7. A second, different reviewer approves; then controlled multi-page import
+    app_resp = client.post(
+        f"/api/v1/admin/ingestion/staging/{record_id}/decision",
+        json={"decision": "approved"},
+        headers=scholar_headers,
     )
     assert app_resp.status_code == 200
     assert app_resp.json()["staging_status"] == "approved"
@@ -141,6 +151,8 @@ def test_staging_dedup_licensing_curation_and_multipage_import(
 def test_nonbook_document_import_and_restricted_metadata_only_guard(
     client: TestClient,
     admin_headers: dict[str, str],
+    curator_headers: dict[str, str],
+    scholar_headers: dict[str, str],
 ) -> None:
     # 1. Restricted metadata_only record cannot be approved/imported for full passage text
     restricted = client.post(
@@ -187,22 +199,45 @@ def test_nonbook_document_import_and_restricted_metadata_only_guard(
     assert bm.status_code == 201
     bm_id = bm.json()["id"]
 
-    client.patch(
+    # Curator verifies text & metadata; only a registered scholar may verify attribution.
+    curator_patch = client.patch(
         f"/api/v1/admin/ingestion/staging/{bm_id}/validation",
         json={
             "source_metadata_verified": True,
             "text_transcription_verified": True,
-            "scholarly_attribution_verified": True,
             "license_status": "approved",
             "license_evidence": "Published open institutional decision.",
         },
-        headers=admin_headers,
+        headers=curator_headers,
     )
-    client.post(
+    assert curator_patch.status_code == 200
+    assert curator_patch.json()["text_transcription_verified_by"].startswith("reviewer:")
+
+    curator_scholarly = client.patch(
+        f"/api/v1/admin/ingestion/staging/{bm_id}/validation",
+        json={"scholarly_attribution_verified": True},
+        headers=curator_headers,
+    )
+    assert curator_scholarly.status_code == 409
+
+    scholar_patch = client.patch(
+        f"/api/v1/admin/ingestion/staging/{bm_id}/validation",
+        json={"scholarly_attribution_verified": True},
+        headers=scholar_headers,
+    )
+    assert scholar_patch.status_code == 200
+    assert (
+        scholar_patch.json()["scholarly_attribution_verified_by"]
+        != scholar_patch.json()["text_transcription_verified_by"]
+    )
+
+    approve = client.post(
         f"/api/v1/admin/ingestion/staging/{bm_id}/decision",
         json={"decision": "approved"},
-        headers=admin_headers,
+        headers=scholar_headers,
     )
+    assert approve.status_code == 200
+    assert approve.json()["approved_by"] == scholar_patch.json()["scholarly_attribution_verified_by"]
     imp = client.post(
         f"/api/v1/admin/ingestion/staging/{bm_id}/import",
         headers=admin_headers,

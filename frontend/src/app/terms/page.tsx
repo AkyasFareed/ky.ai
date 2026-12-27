@@ -3,74 +3,73 @@ import type { Metadata } from "next";
 import { appConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: `Terms & Scholarly Disclaimer — ${appConfig.appName}`,
+  title: `Ketentuan & Penafian — ${appConfig.appName}`,
   description:
-    "Public Beta Terms of Use and Scholarly Disclaimer clarifying that Ky.ai is an educational reference tool and not a mufti or binding fatwa authority.",
+    "Ketentuan penggunaan dan penafian Ky.ai: bukan mufti, madzhab Syafi'i sebagai bawaan, jujur jika rujukan belum ada, dan saran bertanya kepada kyai untuk masalah berat.",
 };
+
+const SECTION_CLASS = "space-y-2 text-base leading-relaxed text-[var(--ink-secondary)]";
+const HEADING_CLASS = "text-lg font-semibold text-[var(--ink-primary)]";
 
 export default function TermsPage() {
   return (
-    <article className="mx-auto max-w-3xl space-y-6 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 sm:p-8">
+    <article className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 sm:p-8">
       <header className="space-y-2 border-b border-[var(--surface-border)] pb-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-          Public Beta Legal &amp; Scholarly Notice
-        </p>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-          Terms of Use &amp; Scholarly Disclaimer
+          Ketentuan Penggunaan &amp; Penafian
         </h1>
-        <p className="text-xs text-[var(--ink-secondary)]">
-          Please read carefully before relying on information retrieved via {appConfig.appName}.
+        <p className="text-sm text-[var(--ink-secondary)]">
+          Mohon dibaca sebelum menggunakan informasi dari {appConfig.appName}.
         </p>
       </header>
 
-      <section className="space-y-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
-        <h2 className="text-base font-semibold text-[var(--ink-primary)]">
-          1. Not a Mufti or Substitute for Qualified Scholars
-        </h2>
+      <section className={SECTION_CLASS}>
+        <h2 className={HEADING_CLASS}>1. Bukan mufti dan bukan pengganti kyai</h2>
         <p>
-          {appConfig.appName} is an AI-assisted Islamic reference and educational research tool. It
-          is <strong>not an autonomous mufti</strong>, does not issue binding fatwas, and is{" "}
-          <strong>not a substitute for consulting qualified ulama</strong>, ustadz, or recognized
-          religious authorities. No institutional religious endorsement or scholarly certification
-          is implied unless explicitly documented on a verified source record.
+          {appConfig.appName} adalah alat bantu untuk mencari rujukan kitab. {appConfig.appName}{" "}
+          <strong>bukan mufti</strong>, tidak mengeluarkan fatwa, dan{" "}
+          <strong>bukan pengganti bertanya kepada kyai, ustadz, atau ulama</strong>.{" "}
+          {appConfig.appName} merujuk tradisi keilmuan NU, tetapi bukan layanan resmi NU atau
+          lembaga keagamaan mana pun.
         </p>
       </section>
 
-      <section className="space-y-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
-        <h2 className="text-base font-semibold text-[var(--ink-primary)]">
-          2. Madhhab Default &amp; Cross-Madhhab Transparency
-        </h2>
+      <section className={SECTION_CLASS}>
+        <h2 className={HEADING_CLASS}>2. Madzhab Syafi&apos;i sebagai bawaan</h2>
         <p>
-          By default, retrieval and grounded Q&amp;A prioritize the Shafi&apos;i school to reflect
-          the primary audience context while preventing silent mixing of legal opinions. Users may
-          explicitly select Hanafi, Maliki, Hanbali, or All Madhhabs to compare verified sources
-          with clear school attribution.
+          Secara bawaan, jawaban mengutamakan madzhab Syafi&apos;i. Anda bisa memilih
+          &ldquo;Bandingkan 4 madzhab&rdquo; untuk melihat pendapat Hanafi, Maliki, dan Hanbali;
+          setiap pendapat selalu ditandai madzhabnya dan tidak dicampur.
         </p>
       </section>
 
-      <section className="space-y-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
-        <h2 className="text-base font-semibold text-[var(--ink-primary)]">
-          3. Honest Abstention &amp; High-Stakes Escalation Policy
-        </h2>
+      <section className={SECTION_CLASS}>
+        <h2 className={HEADING_CLASS}>3. Jujur jika rujukan belum ada &amp; masalah berat</h2>
         <p>
-          Scholarly accuracy takes precedence over answer completion. If the curated corpus does
-          not contain sufficient verified passages to support an answer, {appConfig.appName} will
-          explicitly abstain rather than speculate. For high-stakes personal matters—including
-          divorce (talak/khulu&apos;), inheritance (faraid/waris), child custody, criminal rulings,
-          or medical/life crises—the platform displays a scholar escalation notice advising direct
-          consultation with qualified scholars and competent authorities.
+          Ketepatan lebih penting daripada selalu menjawab. Jika rujukan yang cukup belum
+          ditemukan, {appConfig.appName} akan mengatakannya terus terang dan tidak menebak. Untuk
+          masalah berat seperti talak/khulu&apos;, waris, hak asuh anak, pidana, atau keadaan darurat
+          medis dan jiwa, {appConfig.appName} selalu menyarankan Anda bertanya langsung kepada
+          kyai/ustadz dan pihak yang berwenang.
         </p>
       </section>
 
-      <section className="space-y-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
-        <h2 className="text-base font-semibold text-[var(--ink-primary)]">
-          4. Public Beta Limitations &amp; Source Verification
-        </h2>
+      <section className={SECTION_CLASS}>
+        <h2 className={HEADING_CLASS}>4. Penjelasan umum dari AI</h2>
         <p>
-          During Public Beta, the curated corpus is still growing and some passages may not yet
-          include scanned page images or verified Indonesian translations. Always inspect the
-          original Arabic text and bibliographic provenance via Living References before quoting or
-          acting upon any excerpt.
+          Sebagian jawaban berupa &ldquo;penjelasan umum dari AI&rdquo; yang diberi tanda biru.
+          Penjelasan ini bukan kutipan kitab dan bukan fatwa, sehingga tidak boleh dijadikan dasar
+          hukum.
+        </p>
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <h2 className={HEADING_CLASS}>5. Keterbatasan masa uji coba</h2>
+        <p>
+          Selama masa uji coba, isi perpustakaan masih terus bertambah. Sebagian kutipan belum
+          memiliki gambar scan halaman atau terjemah yang sudah diperiksa. Selalu periksa teks Arab
+          asli dan keterangan kitabnya di &ldquo;halaman kitab&rdquo; sebelum mengutip atau
+          mengamalkan.
         </p>
       </section>
     </article>

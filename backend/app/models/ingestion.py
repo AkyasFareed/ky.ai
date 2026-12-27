@@ -95,6 +95,19 @@ class IngestionStagingRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         default=False,
     )
 
+    # Accountability: which actor set each gate (actor_id, e.g. "reviewer:<uuid>").
+    # Enforces the four-eyes rule: transcription and scholarly attribution must be
+    # verified by different people, and the approver must differ from the transcriber.
+    source_metadata_verified_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    text_transcription_verified_by: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+    translation_verified_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    scholarly_attribution_verified_by: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+    approved_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     # Explicit licensing governance (defaults to pending; never assumed redistributable)
     license_status: Mapped[str] = mapped_column(
         String(32),

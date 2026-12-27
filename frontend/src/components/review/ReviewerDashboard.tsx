@@ -1,510 +1,277 @@
 "use client";
 
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { ReviewDetailPanel } from "@/components/review/ReviewDetailPanel";
+import { useAdminSession } from "@/components/admin/AdminSession";
+import { Notice, buttonClass, inputClass, labelClass } from "@/components/admin/ui";
 import {
-  LICENSE_STATUS_OPTIONS,
-  SOURCE_TYPE_OPTIONS,
-  STAGING_STATUS_OPTIONS,
+  QUEUE_FILTER_OPTIONS,
   getStagingAuditHistory,
+  getStagingRecord,
   listStagingRecords,
   searchShamela,
-  type AdminAuthCredentials,
-  type AdminAuthMode,
+  stagingStatusLabel,
   type AuditEventItem,
-  type LicenseStatus,
-  type SourceType,
   type StagingRecord,
   type StagingStatus,
 } from "@/lib/adminReview";
-import { appConfig } from "@/lib/config";
 
-interface ReviewerDashboardProps {
-  apiBaseUrl?: string;
+import { ReviewDetailPanel, statusBadgeClass } from "./ReviewDetailPanel";
+
+function checkCount(record: StagingRecord): number {
+  return [
+    record.text_transcription_verified,
+    record.source_metadata_verified,
+    record.translation_verified,
+    record.scholarly_attribution_verified,
+  ].filter(Boolean).length;
 }
 
-export function ReviewerDashboard({ apiBaseUrl = appConfig.apiBaseUrl }: ReviewerDashboardProps) {
-  const [authMode, setAuthMode] = useState<AdminAuthMode>("bearer");
-  const [credentialInput, setCredentialInput] = useState("");
-  const [auth, setAuth] = useState<AdminAuthCredentials | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
+function readRecordParam(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("record");
+}
 
+export function ReviewerDashboard() {
+  const { auth, apiBaseUrl, handleAuthError } = useAdminSession();
+
+  const [statusFilter, setStatusFilter] = useState<StagingStatus>("pending");
   const [records, setRecords] = useState<StagingRecord[]>([]);
-  const [totalRecords, setTotalRecords] = useState(0);
-  const [loadingQueue, setLoadingQueue] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [loadingQueue, setLoadingQueue] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
 
-  const [statusFilter, setStatusFilter] = useState<StagingStatus | "">("");
-  const [licenseFilter, setLicenseFilter] = useState<LicenseStatus | "">("");
-  const [sourceTypeFilter, setSourceTypeFilter] = useState<SourceType | "">("");
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<StagingRecord | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEventItem[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
 
-  // Shamela MCP search & stage state
-  const [shamelaKeywords, setShamelaKeywords] = useState("");
-  const [stageShamelaResults, setStageShamelaResults] = useState(true);
-  const [shamelaLoading, setShamelaLoading] = useState(false);
-  const [shamelaFeedback, setShamelaFeedback] = useState<string | null>(null);
-
   const fetchAudit = useCallback(
-    async (credentials: AdminAuthCredentials, recordId: string) => {
+    async (recordId: string) => {
       setLoadingAudit(true);
       try {
-        const res = await getStagingAuditHistory(credentials, recordId, apiBaseUrl);
+        const res = await getStagingAuditHistory(auth, recordId, apiBaseUrl);
         setAuditEvents(res.items);
-      } catch {
+      } catch (err) {
+        if (handleAuthError(err)) return;
         setAuditEvents([]);
       } finally {
         setLoadingAudit(false);
       }
     },
-    [apiBaseUrl],
+    [auth, apiBaseUrl, handleAuthError],
   );
 
   const fetchQueue = useCallback(
-    async (
-      credentials: AdminAuthCredentials,
-      filters: {
-        staging_status: StagingStatus | "";
-        license_status: LicenseStatus | "";
-        source_type: SourceType | "";
-      },
-    ) => {
+    async (status: StagingStatus) => {
       setLoadingQueue(true);
       setQueueError(null);
       try {
-        const res = await listStagingRecords(credentials, filters, apiBaseUrl);
+        const res = await listStagingRecords(auth, { staging_status: status, limit: 50 }, apiBaseUrl);
         setRecords(res.items);
-        setTotalRecords(res.total);
-        if (res.items.length > 0) {
-          const nextSelected = res.items.find((item) => item.id === selectedId) ?? res.items[0];
-          setSelectedId(nextSelected.id);
-          void fetchAudit(credentials, nextSelected.id);
-        } else {
-          setSelectedId(null);
-          setAuditEvents([]);
-        }
-        return true;
+        setTotal(res.total);
       } catch (err) {
-        setQueueError(err instanceof Error ? err.message : "Failed to load staging queue.");
-        return false;
+        if (handleAuthError(err)) return;
+        setQueueError(err instanceof Error ? err.message : "Gagal memuat daftar.");
       } finally {
         setLoadingQueue(false);
       }
     },
-    [apiBaseUrl, fetchAudit, selectedId],
+    [auth, apiBaseUrl, handleAuthError],
   );
 
-  async function handleUnlock(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = credentialInput.trim();
-    if (!trimmed) return;
+  useEffect(() => {
+    void fetchQueue(statusFilter);
+  }, [fetchQueue, statusFilter]);
 
-    const credentials: AdminAuthCredentials = { mode: authMode, token: trimmed };
+  // Deep link from the owner dashboard quarantine list: /admin/review?record=<id>
+  useEffect(() => {
+    const recordId = readRecordParam();
+    if (!recordId) return;
+    getStagingRecord(auth, recordId, apiBaseUrl)
+      .then((record) => {
+        setSelected(record);
+        void fetchAudit(record.id);
+      })
+      .catch((err) => {
+        handleAuthError(err);
+      });
+  }, [auth, apiBaseUrl, fetchAudit, handleAuthError]);
 
-    setUnlocking(true);
-    setAuthError(null);
-    try {
-      const res = await listStagingRecords(
-        credentials,
-        {
-          staging_status: statusFilter,
-          license_status: licenseFilter,
-          source_type: sourceTypeFilter,
-        },
-        apiBaseUrl,
-      );
-      setAuth(credentials);
-      setCredentialInput("");
-      setRecords(res.items);
-      setTotalRecords(res.total);
-      if (res.items.length > 0) {
-        setSelectedId(res.items[0].id);
-        void fetchAudit(credentials, res.items[0].id);
-      }
-    } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : "Authentication failed. Check your Bearer JWT token or Admin API Key.",
-      );
-    } finally {
-      setUnlocking(false);
-    }
-  }
-
-  function handleLockSession() {
-    setAuth(null);
-    setRecords([]);
-    setTotalRecords(0);
-    setSelectedId(null);
+  const openRecord = (record: StagingRecord) => {
+    setSelected(record);
     setAuditEvents([]);
-    setShamelaFeedback(null);
-  }
+    void fetchAudit(record.id);
+  };
 
-  function handleFilterChange(next: {
-    staging_status?: StagingStatus | "";
-    license_status?: LicenseStatus | "";
-    source_type?: SourceType | "";
-  }) {
-    const updated = {
-      staging_status: next.staging_status ?? statusFilter,
-      license_status: next.license_status ?? licenseFilter,
-      source_type: next.source_type ?? sourceTypeFilter,
-    };
-    setStatusFilter(updated.staging_status);
-    setLicenseFilter(updated.license_status);
-    setSourceTypeFilter(updated.source_type);
-    if (auth) {
-      void fetchQueue(auth, updated);
-    }
-  }
-
-  function handleSelectRecord(recordId: string) {
-    setSelectedId(recordId);
-    if (auth) {
-      void fetchAudit(auth, recordId);
-    }
-  }
-
-  function handleRecordUpdated(updated: StagingRecord) {
+  const handleRecordUpdated = (updated: StagingRecord) => {
+    setSelected(updated);
     setRecords((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-  }
+  };
 
-  async function handleShamelaSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!auth) return;
-    const keywords = shamelaKeywords
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean);
-    if (keywords.length === 0) return;
+  const closeRecord = () => {
+    setSelected(null);
+    void fetchQueue(statusFilter);
+  };
 
-    setShamelaLoading(true);
-    setShamelaFeedback(null);
-    try {
-      const res = await searchShamela(
-        auth,
-        {
-          keywords,
-          stage_results: stageShamelaResults,
-        },
-        apiBaseUrl,
-      );
-      setShamelaFeedback(
-        `Shamela MCP (${res.discovered_tool}): ${res.results_count} results, ${res.staged_new_count} newly staged, ${res.staged_duplicate_count} duplicates.`,
-      );
-      if (stageShamelaResults && res.staged_new_count > 0) {
-        void fetchQueue(auth, {
-          staging_status: statusFilter,
-          license_status: licenseFilter,
-          source_type: sourceTypeFilter,
-        });
-      }
-    } catch (err) {
-      setShamelaFeedback(
-        err instanceof Error ? err.message : "Shamela MCP search failed.",
-      );
-    } finally {
-      setShamelaLoading(false);
-    }
-  }
-
-  // Session Authentication Gate (Bearer JWT or Dev Fallback Admin API Key)
-  if (!auth) {
+  if (selected) {
     return (
-      <section
-        data-testid="admin-key-gate"
-        className="mx-auto max-w-lg rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 shadow-xs"
-      >
-        <h2 className="text-base font-semibold text-[var(--ink-primary)]">
-          Reviewer Session Authentication
-        </h2>
-        <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
-          Authenticate with your Bearer JWT token (production RBAC) or development Admin API Key to
-          access the ingestion staging queue, verification gates, and controlled import workflow.
-          Credentials are kept only in memory for this session.
-        </p>
-
-        <form onSubmit={handleUnlock} className="mt-4 space-y-4">
-          <div>
-            <label
-              htmlFor="admin-auth-mode-select"
-              className="block text-xs font-medium text-[var(--ink-secondary)]"
-            >
-              Authentication Mode
-            </label>
-            <select
-              id="admin-auth-mode-select"
-              value={authMode}
-              onChange={(e) => {
-                setAuthMode(e.target.value as AdminAuthMode);
-                setAuthError(null);
-              }}
-              className="mt-1.5 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm font-medium text-[var(--ink-primary)]"
-            >
-              <option value="bearer">Bearer JWT Token (Production)</option>
-              <option value="api_key">Admin API Key (Dev Fallback)</option>
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="admin-credential-input"
-              className="block text-xs font-medium text-[var(--ink-secondary)]"
-            >
-              {authMode === "bearer" ? "Bearer JWT Token" : "Admin API Key"}
-            </label>
-            <input
-              id="admin-credential-input"
-              type="password"
-              autoComplete="off"
-              value={credentialInput}
-              onChange={(e) => setCredentialInput(e.target.value)}
-              placeholder={
-                authMode === "bearer" ? "Paste Bearer JWT token" : "Enter X-Admin-API-Key"
-              }
-              className="mt-1.5 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-paper)] px-3.5 py-2.5 text-sm text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20"
-            />
-          </div>
-
-          {authError && (
-            <p role="alert" className="text-xs font-medium text-red-700">
-              {authError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={unlocking || credentialInput.trim().length === 0}
-            className="w-full rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {unlocking ? "Verifying Session..." : "Unlock Reviewer Queue"}
-          </button>
-        </form>
-      </section>
+      <ReviewDetailPanel
+        key={selected.id}
+        record={selected}
+        auditEvents={auditEvents}
+        loadingAudit={loadingAudit}
+        onRecordUpdated={handleRecordUpdated}
+        onRefreshAudit={(id) => void fetchAudit(id)}
+        onClose={closeRecord}
+      />
     );
   }
 
-  const selectedRecord = records.find((item) => item.id === selectedId) ?? null;
-
   return (
     <div className="space-y-6">
-      {/* Top Bar: Session & Shamela MCP Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
-        <form onSubmit={handleShamelaSearch} className="flex flex-1 flex-wrap items-center gap-3">
-          <label htmlFor="shamela-keywords-input" className="sr-only">
-            Shamela MCP Keywords
-          </label>
-          <input
-            id="shamela-keywords-input"
-            type="text"
-            value={shamelaKeywords}
-            onChange={(e) => setShamelaKeywords(e.target.value)}
-            placeholder="Shamela MCP keywords (comma-separated)..."
-            className="min-w-[220px] flex-1 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-paper)] px-3 py-2 text-xs text-[var(--ink-primary)]"
-          />
-          <label className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
-            <input
-              type="checkbox"
-              checked={stageShamelaResults}
-              onChange={(e) => setStageShamelaResults(e.target.checked)}
-            />
-            <span>Stage results</span>
-          </label>
-          <button
-            type="submit"
-            disabled={shamelaLoading || shamelaKeywords.trim().length === 0}
-            className="rounded-lg border border-[var(--accent-primary)] bg-[var(--accent-subtle)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-primary)] hover:text-white disabled:opacity-50"
-          >
-            {shamelaLoading ? "Searching..." : "Search Shamela MCP"}
-          </button>
-        </form>
-
-        <button
-          type="button"
-          onClick={handleLockSession}
-          className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-        >
-          Lock Session
-        </button>
-      </div>
-
-      {shamelaFeedback && (
-        <div
-          role="status"
-          className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface-paper)] px-4 py-2.5 text-xs text-[var(--ink-primary)]"
-        >
-          {shamelaFeedback}
-        </div>
-      )}
-
-      {/* Queue Filters */}
-      <div className="grid gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 sm:grid-cols-3">
-        <div>
-          <label
-            htmlFor="filter-staging-status"
-            className="block text-xs font-medium text-[var(--ink-secondary)]"
-          >
-            Staging Status
-          </label>
-          <select
-            id="filter-staging-status"
-            value={statusFilter}
-            onChange={(e) =>
-              handleFilterChange({ staging_status: e.target.value as StagingStatus | "" })
-            }
-            className="mt-1 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-xs text-[var(--ink-primary)]"
-          >
-            <option value="">All Statuses</option>
-            {STAGING_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+      <section
+        aria-labelledby="queue-heading"
+        className="space-y-4 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5"
+      >
+        <h2 id="queue-heading" className="text-xl font-bold">
+          Daftar yang perlu diperiksa
+        </h2>
+        <div role="group" aria-label="Saring daftar" className="flex flex-wrap gap-2">
+          {QUEUE_FILTER_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={statusFilter === option.id}
+              onClick={() => setStatusFilter(option.id)}
+              className={statusFilter === option.id ? buttonClass.primary : buttonClass.secondary}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
 
-        <div>
-          <label
-            htmlFor="filter-license-status"
-            className="block text-xs font-medium text-[var(--ink-secondary)]"
-          >
-            License Status
-          </label>
-          <select
-            id="filter-license-status"
-            value={licenseFilter}
-            onChange={(e) =>
-              handleFilterChange({ license_status: e.target.value as LicenseStatus | "" })
-            }
-            className="mt-1 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-xs text-[var(--ink-primary)]"
-          >
-            <option value="">All Licenses</option>
-            {LICENSE_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {queueError ? <Notice tone="error">{queueError}</Notice> : null}
 
-        <div>
-          <label
-            htmlFor="filter-source-type"
-            className="block text-xs font-medium text-[var(--ink-secondary)]"
-          >
-            Source Type
-          </label>
-          <select
-            id="filter-source-type"
-            value={sourceTypeFilter}
-            onChange={(e) =>
-              handleFilterChange({ source_type: e.target.value as SourceType | "" })
-            }
-            className="mt-1 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-xs text-[var(--ink-primary)]"
-          >
-            <option value="">All Source Types</option>
-            {SOURCE_TYPE_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {queueError && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-900">
-          {queueError}
-        </div>
-      )}
-
-      {/* Master-Detail Workspace */}
-      <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-        {/* Queue List */}
-        <section
-          aria-label="Staging review queue"
-          className="space-y-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-              Review Queue ({totalRecords})
-            </h2>
-            {loadingQueue && (
-              <span className="text-[11px] text-[var(--ink-secondary)]">Refreshing&hellip;</span>
-            )}
-          </div>
-
-          {records.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[var(--ink-secondary)]">
-              No staging records match the active filters.
-            </p>
-          ) : (
-            <ul data-testid="review-queue-list" className="space-y-2">
-              {records.map((item) => {
-                const isSelected = item.id === selectedId;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectRecord(item.id)}
-                      className={`w-full rounded-lg border p-3 text-left transition-colors ${
-                        isSelected
-                          ? "border-[var(--accent-primary)] bg-[var(--accent-subtle)]/60"
-                          : "border-[var(--surface-border)] bg-[var(--surface-bg)] hover:bg-[var(--surface-paper)]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold text-[var(--ink-primary)]">
-                          {item.staging_status.replace(/_/g, " ")}
-                        </span>
-                        <span className="text-[var(--ink-secondary)]">
-                          License: {item.license_status}
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate text-xs font-medium text-[var(--ink-primary)]">
-                        {item.book_title_latin || item.book_title_arabic || item.id}
-                      </p>
-                      <p
-                        dir="rtl"
-                        lang="ar"
-                        className="font-arabic mt-1 line-clamp-1 text-right text-sm text-[var(--ink-secondary)]"
+        {loadingQueue ? (
+          <p className="text-base text-[var(--ink-secondary)]">Memuat daftar...</p>
+        ) : records.length === 0 ? (
+          <p className="text-base" data-testid="review-queue-empty">
+            Tidak ada kutipan di bagian ini.
+          </p>
+        ) : (
+          <>
+            <p className="text-base text-[var(--ink-secondary)]">{total} kutipan</p>
+            <ul className="space-y-3" data-testid="review-queue-list">
+              {records.map((record) => (
+                <li key={record.id}>
+                  <button
+                    type="button"
+                    onClick={() => openRecord(record)}
+                    data-testid={`queue-item-${record.id}`}
+                    className="flex w-full min-h-16 flex-col gap-2 rounded-xl border-2 border-[var(--surface-border)] p-4 text-left hover:border-[var(--accent-primary)] focus-visible:outline-3 focus-visible:outline-[var(--accent-primary)]"
+                  >
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-lg font-semibold">
+                        {record.book_title_latin || record.book_title_arabic || "Kitab tanpa judul"}
+                        {record.printed_page_label ? ` · Hal. ${record.printed_page_label}` : ""}
+                      </span>
+                      <span
+                        className={`rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(record.staging_status)}`}
                       >
-                        {item.original_arabic_text}
-                      </p>
-                    </button>
-                  </li>
-                );
-              })}
+                        {stagingStatusLabel(record.staging_status)}
+                      </span>
+                    </span>
+                    <span
+                      lang="ar"
+                      dir="rtl"
+                      className="font-arabic line-clamp-2 text-xl leading-loose text-[var(--ink-primary)]"
+                    >
+                      {record.original_arabic_text}
+                    </span>
+                    <span className="text-sm text-[var(--ink-secondary)]">
+                      {checkCount(record)} dari 4 pemeriksaan selesai
+                      {record.author_name ? ` · ${record.author_name}` : ""}
+                    </span>
+                  </button>
+                </li>
+              ))}
             </ul>
-          )}
-        </section>
+          </>
+        )}
+      </section>
 
-        {/* Detail Panel */}
-        <div>
-          {selectedRecord ? (
-            <ReviewDetailPanel
-              record={selectedRecord}
-              auditEvents={auditEvents}
-              loadingAudit={loadingAudit}
-              auth={auth}
-              apiBaseUrl={apiBaseUrl}
-              onRecordUpdated={handleRecordUpdated}
-              onRefreshAudit={(id) => void fetchAudit(auth, id)}
-            />
-          ) : (
-            <div className="rounded-xl border border-dashed border-[var(--surface-border)] bg-[var(--surface-paper)] p-8 text-center text-sm text-[var(--ink-secondary)]">
-              Select a staging record from the queue to inspect verification gates, decisions, and
-              audit history.
-            </div>
-          )}
-        </div>
-      </div>
+      <ShamelaSearch onStaged={() => void fetchQueue(statusFilter)} />
     </div>
+  );
+}
+
+function ShamelaSearch({ onStaged }: { onStaged: () => void }) {
+  const { auth, apiBaseUrl, handleAuthError } = useAdminSession();
+  const [keywords, setKeywords] = useState("");
+  const [stage, setStage] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const list = keywords
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (list.length === 0) return;
+    setLoading(true);
+    setFeedback(null);
+    try {
+      const res = await searchShamela(auth, { keywords: list, stage_results: stage }, apiBaseUrl);
+      setFeedback({
+        tone: "success",
+        text: stage
+          ? `Ditemukan ${res.results_count} hasil. ${res.staged_new_count} kutipan baru disimpan untuk diperiksa, ${res.staged_duplicate_count} sudah ada sebelumnya.`
+          : `Ditemukan ${res.results_count} hasil (belum disimpan).`,
+      });
+      if (stage && res.staged_new_count > 0) onStaged();
+    } catch (err) {
+      if (handleAuthError(err)) return;
+      setFeedback({ tone: "error", text: err instanceof Error ? err.message : "Pencarian gagal." });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section
+      aria-labelledby="shamela-heading"
+      className="space-y-4 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5"
+    >
+      <h2 id="shamela-heading" className="text-xl font-bold">
+        Cari di Maktabah Syamilah
+      </h2>
+      <form onSubmit={submit} className="space-y-3">
+        <label htmlFor="shamela-keywords-input" className={labelClass}>
+          Kata kunci (pisahkan dengan koma)
+        </label>
+        <input
+          id="shamela-keywords-input"
+          type="text"
+          value={keywords}
+          onChange={(event) => setKeywords(event.target.value)}
+          placeholder="Contoh: نواقض الوضوء, التيمم"
+          className={inputClass}
+        />
+        <label className="flex min-h-12 items-center gap-3 text-base">
+          <input
+            type="checkbox"
+            checked={stage}
+            onChange={(event) => setStage(event.target.checked)}
+            className="h-5 w-5"
+          />
+          Simpan untuk diperiksa
+        </label>
+        <button type="submit" disabled={loading || !keywords.trim()} className={buttonClass.primary}>
+          {loading ? "Mencari..." : "Cari"}
+        </button>
+      </form>
+      {feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null}
+    </section>
   );
 }

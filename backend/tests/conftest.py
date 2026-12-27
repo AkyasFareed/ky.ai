@@ -33,6 +33,8 @@ def test_settings(tmp_path) -> Settings:
         DATABASE_URL=f"sqlite+pysqlite:///{db_file}",
         CORS_ORIGINS=["http://localhost:3000"],
         ADMIN_API_KEY="test-admin-write-key",
+        JWT_SECRET_KEY="synthetic-test-jwt-secret-key-32bytes-minimum!",
+        JWT_ALGORITHMS="HS256",
     )
 
 
@@ -73,3 +75,37 @@ def client(
 
     dispose_engine()
     get_settings.cache_clear()
+
+
+@pytest.fixture()
+def make_reviewer(client: TestClient, admin_headers: dict[str, str]):
+    """Register a reviewer account via the admin API and return its login headers."""
+
+    def _make(role: str, email: str, name: str | None = None) -> dict[str, str]:
+        password = "synthetic-password-123"
+        created = client.post(
+            "/api/v1/admin/reviewers",
+            json={
+                "email": email,
+                "display_name": name or f"SYNTHETIC {role}",
+                "role": role,
+                "password": password,
+            },
+            headers=admin_headers,
+        )
+        assert created.status_code == 201, created.text
+        login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+        assert login.status_code == 200, login.text
+        return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    return _make
+
+
+@pytest.fixture()
+def curator_headers(make_reviewer) -> dict[str, str]:
+    return make_reviewer("curator", "kurator@example.test", "SYNTHETIC Kurator")
+
+
+@pytest.fixture()
+def scholar_headers(make_reviewer) -> dict[str, str]:
+    return make_reviewer("scholar_reviewer", "kyai@example.test", "SYNTHETIC Kyai")

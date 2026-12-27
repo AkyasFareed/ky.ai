@@ -50,6 +50,7 @@ const VERIFIED_RESULT_RESPONSE: RetrievalSearchResponse = {
       previous_passage_id: null,
       next_passage_id: "passage-shafii-2",
       living_reference_path: "/references/passage-shafii-1",
+      review_level: "scholar_reviewed",
     },
     {
       passage_id: "passage-shafii-2",
@@ -168,14 +169,14 @@ describe("Sprint 5 Evidence Search UI", () => {
 
     render(<SearchPage />);
 
-    const madhhabSelect = screen.getByLabelText("Madhhab Scope") as HTMLSelectElement;
+    const madhhabSelect = screen.getByLabelText("Madzhab") as HTMLSelectElement;
     expect(madhhabSelect.value).toBe("shafii");
 
-    const input = screen.getByLabelText(/Search Query/i) as HTMLInputElement;
+    const input = screen.getByLabelText(/Kata kunci/i) as HTMLInputElement;
     expect(input).toHaveAttribute("dir", "ltr");
 
     fireEvent.change(input, { target: { value: "syarat sah wudhu" } });
-    fireEvent.click(screen.getByRole("button", { name: "Search Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("evidence-card-passage-shafii-1")).toBeInTheDocument();
@@ -207,13 +208,19 @@ describe("Sprint 5 Evidence Search UI", () => {
     ).toBeInTheDocument();
 
     const badges1 = within(firstCard).getByTestId("verification-badges-passage-shafii-1");
-    expect(within(badges1).getByText("Source metadata:")).toBeInTheDocument();
-    expect(within(badges1).getByText("Arabic transcription:")).toBeInTheDocument();
-    expect(within(badges1).getByText("Translation:")).toBeInTheDocument();
-    expect(within(badges1).getByText("Scholarly attribution:")).toBeInTheDocument();
-    expect(within(badges1).getByText("License:")).toBeInTheDocument();
+    expect(within(badges1).getByText("Judul, pengarang & halaman:")).toBeInTheDocument();
+    expect(within(badges1).getByText("Teks Arab sama dengan kitab:")).toBeInTheDocument();
+    expect(within(badges1).getByText("Terjemahan:")).toBeInTheDocument();
+    expect(within(badges1).getByText("Isi hukum & penisbatan:")).toBeInTheDocument();
+    expect(within(badges1).getByText("Izin tampil publik:")).toBeInTheDocument();
 
-    const link1 = within(firstCard).getByRole("link", { name: /Open Living Reference/i });
+    // Source type label in plain Indonesian; review badge only when the API sends it.
+    expect(within(firstCard).getByTestId("source-type-badge-passage-shafii-1")).toHaveTextContent("Kitab");
+    expect(within(firstCard).getByTestId("review-level-badge-passage-shafii-1")).toHaveTextContent(
+      "Diperiksa ulama",
+    );
+
+    const link1 = within(firstCard).getByRole("link", { name: /Lihat halaman kitab/i });
     expect(link1).toHaveAttribute("href", "/references/passage-shafii-1");
 
     // Second card: translation_verified=false MUST hide unverified draft text and show honest message
@@ -221,9 +228,11 @@ describe("Sprint 5 Evidence Search UI", () => {
     expect(
       within(secondCard).queryByText("Unverified draft translation that must not be shown."),
     ).not.toBeInTheDocument();
-    expect(within(secondCard).getByText("Verified translation unavailable")).toBeInTheDocument();
+    expect(within(secondCard).getByText("Terjemahan yang sudah diperiksa belum tersedia")).toBeInTheDocument();
 
-    const link2 = within(secondCard).getByRole("link", { name: /Open Living Reference/i });
+    expect(within(secondCard).queryByTestId("review-level-badge-passage-shafii-2")).not.toBeInTheDocument();
+
+    const link2 = within(secondCard).getByRole("link", { name: /Lihat halaman kitab/i });
     expect(link2).toHaveAttribute("href", "/references/passage-shafii-2");
   });
 
@@ -232,18 +241,18 @@ describe("Sprint 5 Evidence Search UI", () => {
 
     render(<SearchPanel />);
 
-    const input = screen.getByLabelText(/Search Query/i) as HTMLInputElement;
+    const input = screen.getByLabelText(/Kata kunci/i) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "النية في الوضوء" } });
     expect(input).toHaveAttribute("dir", "rtl");
     expect(input).toHaveAttribute("lang", "ar");
 
-    const madhhabSelect = screen.getByLabelText("Madhhab Scope");
+    const madhhabSelect = screen.getByLabelText("Madzhab");
     fireEvent.change(madhhabSelect, { target: { value: "all" } });
 
-    const languageSelect = screen.getByLabelText("Language Preference");
+    const languageSelect = screen.getByLabelText("Bahasa");
     fireEvent.change(languageSelect, { target: { value: "ar" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Search Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("evidence-card-passage-hanafi-1")).toBeInTheDocument();
@@ -259,7 +268,7 @@ describe("Sprint 5 Evidence Search UI", () => {
 
     const card = screen.getByTestId("evidence-card-passage-hanafi-1");
     expect(within(card).getByTestId("madhhab-badge-passage-hanafi-1")).toHaveTextContent("Hanafi");
-    expect(within(card).getByRole("link", { name: /Open Living Reference/i })).toHaveAttribute(
+    expect(within(card).getByRole("link", { name: /Lihat halaman kitab/i })).toHaveAttribute(
       "href",
       "/references/passage-hanafi-1",
     );
@@ -270,23 +279,23 @@ describe("Sprint 5 Evidence Search UI", () => {
 
     render(<SearchPanel />);
 
-    fireEvent.change(screen.getByLabelText(/Search Query/i), {
+    fireEvent.change(screen.getByLabelText(/Kata kunci/i), {
       target: { value: "topik tidak ada dalam korpus" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Search Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("no-evidence-state")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Insufficient Verified Evidence")).toBeInTheDocument();
+    expect(screen.getByText("Belum ditemukan rujukan yang cukup")).toBeInTheDocument();
     expect(
       screen.getByText(
         "No verified passages met the evidence threshold for this query in the Shafi'i corpus.",
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Search Across All Madhhabs" }),
+      screen.getByRole("button", { name: "Cari di semua madzhab" }),
     ).toBeInTheDocument();
   });
 
@@ -295,16 +304,16 @@ describe("Sprint 5 Evidence Search UI", () => {
 
     render(<SearchPanel />);
 
-    fireEvent.change(screen.getByLabelText(/Search Query/i), {
+    fireEvent.change(screen.getByLabelText(/Kata kunci/i), {
       target: { value: "wudhu" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Search Evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Unable to complete evidence search")).toBeInTheDocument();
+    expect(screen.getByText("Maaf, pencarian belum berhasil")).toBeInTheDocument();
     expect(screen.getByText("Retrieval service temporarily unavailable")).toBeInTheDocument();
   });
 });

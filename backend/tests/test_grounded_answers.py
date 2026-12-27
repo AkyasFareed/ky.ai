@@ -6,6 +6,7 @@ All fixtures below use clearly labeled SYNTHETIC test data (never real kitab cit
 import hashlib
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -18,6 +19,12 @@ from app.models.enums import LicenseStatus, Madhhab, SourceType, VerificationSta
 from app.models.knowledge import Page, Passage, PassagePage
 from app.models.source import Source
 from app.retrieval.normalization import normalize_arabic_search_text
+
+
+@pytest.fixture(autouse=True)
+def _no_live_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Guarantee these unit tests never reach the real Gemini API."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
 
 class _CountingFakeAnswerProvider:

@@ -9,17 +9,23 @@ Production authentication uses `Authorization: Bearer <jwt>` verified via PyJWT
 """
 
 import hmac
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 
 import jwt
 from fastapi import Depends, Header
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.metrics import metrics_registry
+from app.db.session import get_db
 from app.models.enums import UserRole
+from app.models.reviewer import Reviewer
+
+REVIEWER_SUBJECT_PREFIX = "reviewer:"
 
 _VALID_ROLES = {role.value: role for role in UserRole}
 _PRIVILEGED_ROLES: tuple[UserRole, ...] = (
@@ -36,6 +42,7 @@ class ActorContext:
     actor_type: str
     actor_id: str
     roles: tuple[UserRole, ...]
+    display_name: str | None = None
 
 
 def _extract_roles_from_claims(claims: dict[str, Any]) -> tuple[UserRole, ...]:
@@ -148,16 +155,45 @@ def _authenticate_actor(
     )
 
 
+def _resolve_reviewer_account(actor: ActorContext, db: Session) -> ActorContext:
+    """For tokens issued by Ky.ai reviewer login, re-check the account on every request.
+
+    The database (not the token) is the source of truth for whether a reviewer is
+    still active and which role they hold, so deactivation or demotion takes effect
+    immediately instead of when the token expires.
+    """
+    if not actor.actor_id.startswith(REVIEWER_SUBJECT_PREFIX):
+        return actor
+    try:
+        reviewer_id = uuid.UUID(actor.actor_id.removeprefix(REVIEWER_SUBJECT_PREFIX))
+    except ValueError as exc:
+        metrics_registry.record_auth_failure()
+        raise UnauthorizedError("Sesi tidak valid. Silakan masuk kembali.") from exc
+    reviewer = db.get(Reviewer, reviewer_id)
+    if reviewer is None or not reviewer.is_active:
+        metrics_registry.record_auth_failure()
+        raise UnauthorizedError("Akun reviewer tidak aktif. Hubungi admin Ky.ai.")
+    return ActorContext(
+        actor_type="reviewer_session",
+        actor_id=actor.actor_id,
+        roles=(UserRole(reviewer.role),),
+        display_name=reviewer.display_name,
+    )
+
+
 def require_roles(*allowed_roles: UserRole) -> Callable[..., ActorContext]:
     """FastAPI dependency factory enforcing JWT/dev authentication and RBAC roles."""
     allowed_set = set(allowed_roles)
 
     def _dependency(
         settings: Annotated[Settings, Depends(get_settings)],
+        db: Annotated[Session, Depends(get_db)],
         authorization: Annotated[str | None, Header(alias="Authorization")] = None,
         x_admin_api_key: Annotated[str | None, Header(alias="X-Admin-API-Key")] = None,
     ) -> ActorContext:
-        actor = _authenticate_actor(settings, authorization, x_admin_api_key)
+        actor = _resolve_reviewer_account(
+            _authenticate_actor(settings, authorization, x_admin_api_key), db
+        )
         if allowed_set and not any(role in allowed_set for role in actor.roles):
             metrics_registry.record_auth_failure()
             raise ForbiddenError("Authenticated actor lacks required role for this operation.")
@@ -168,11 +204,14 @@ def require_roles(*allowed_roles: UserRole) -> Callable[..., ActorContext]:
 
 def require_admin_write_access(
     settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
     x_admin_api_key: Annotated[str | None, Header(alias="X-Admin-API-Key")] = None,
 ) -> ActorContext:
     """Require authenticated privileged role (admin/curator/scholar_reviewer) or dev key."""
-    actor = _authenticate_actor(settings, authorization, x_admin_api_key)
+    actor = _resolve_reviewer_account(
+        _authenticate_actor(settings, authorization, x_admin_api_key), db
+    )
     if not any(role in _PRIVILEGED_ROLES for role in actor.roles):
         metrics_registry.record_auth_failure()
         raise ForbiddenError("Privileged role (admin, curator, or scholar_reviewer) is required.")

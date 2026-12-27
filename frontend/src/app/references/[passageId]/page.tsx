@@ -13,14 +13,14 @@ export default async function ReferenceDetailPage({ params }: ReferencePageProps
     return (
       <section className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-8 text-center">
         <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-          Living References
+          Halaman Kitab
         </p>
         <h1 className="mt-2 text-xl font-semibold text-[var(--ink-primary)]">
-          Reference not available
+          Kutipan belum bisa ditampilkan
         </h1>
         <p className="mx-auto mt-2 max-w-md text-sm text-[var(--ink-secondary)]">
-          This passage either does not exist or has not yet passed Ky.ai&apos;s licensing and
-          scholarly verification requirements for public display.
+          Kutipan ini tidak ditemukan, atau belum lolos pemeriksaan dan izin tampil publik di
+          Ky.ai.
         </p>
       </section>
     );

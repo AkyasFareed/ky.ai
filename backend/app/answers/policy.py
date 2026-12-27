@@ -3,6 +3,7 @@
 import re
 from collections.abc import Sequence
 
+from app.answers.labels import authority_of, review_level_of, source_type_of
 from app.retrieval.hybrid import HybridEvidenceItem
 
 _SUNNI_MADHHABS = frozenset({"shafii", "hanafi", "maliki", "hanbali"})
@@ -97,6 +98,11 @@ def assess_high_stakes(
     return True, notice, tuple(matched)
 
 
+def get_escalation_notice(*, language: str = "id") -> str:
+    """Return the mandatory high-stakes scholar-escalation notice."""
+    return _ESCALATION_AR if language == "ar" else _ESCALATION_ID
+
+
 def get_non_mufti_disclaimer(*, language: str = "id") -> str:
     """Return the mandatory non-mufti scholarly disclaimer."""
     return _DISCLAIMER_AR if language == "ar" else _DISCLAIMER_ID
@@ -136,7 +142,9 @@ def build_grounded_prompt(
 ) -> tuple[str, str]:
     """Build a strict XML-framed system instruction and user prompt for Gemini."""
     madhhab_rule = (
-        "Present each madhhab's position separately and note any ikhtilaf clearly."
+        "Present each madhhab's position separately, grouped by madhhab (every claim MUST set "
+        "`madhhab`), never merge positions into one synthetic ruling, and note any ikhtilaf "
+        "clearly."
         if include_all_madhhabs or madhhab_filter is None
         else f"Focus on the {madhhab_filter} madhhab as requested; do not merge other madhhabs."
     )
@@ -154,7 +162,13 @@ def build_grounded_prompt(
         f"4. {madhhab_rule}\n"
         f"5. Preferred language: {language_preference} (always provide `answer_indonesian`; "
         "provide `answer_arabic` if Arabic was requested or helpful).\n"
-        "6. Output strictly valid JSON with keys: "
+        "6. Respect each source's `authority` attribute: distinguish a classical madhhab text "
+        "(classical_madhhab_text), a scholar's opinion (scholar_opinion), an NU institutional "
+        "decision (nu_institutional_decision / institutional_fatwa), and community Q&A "
+        "(community_qa). NEVER call community Q&A a 'fatwa' or 'fatwa NU'; call it "
+        "'tanya-jawab komunitas'. Do not present scholar opinion as the madhhab's mu'tamad "
+        "position.\n"
+        "7. Output strictly valid JSON with keys: "
         '{"answer_indonesian": string|null, "answer_arabic": string|null, '
         '"claims": [{"statement": string, "cited_passage_ids": [string], "madhhab": string|null}], '
         '"ikhtilaf_notes": string|null}.'
@@ -171,10 +185,17 @@ def build_grounded_prompt(
         safe_book = sanitize_untrusted_text(
             item.book_title_latin or item.book_title_arabic or item.source_name or "Unknown"
         )
-        safe_pages = ",".join(item.printed_page_labels) if item.printed_page_labels else ""
+        safe_pages = (
+            sanitize_untrusted_text(",".join(item.printed_page_labels)).replace('"', "&quot;")
+            if item.printed_page_labels
+            else ""
+        )
+        safe_book = safe_book.replace('"', "&quot;")
+        authority, _label = authority_of(source_type_of(item))
         source_blocks.append(
             f'<verified_source passage_id="{item.passage_id}" '
             f'madhhab="{item.madhhab or "unspecified"}" '
+            f'authority="{authority}" review_level="{review_level_of(item)}" '
             f'book="{safe_book}" pages="{safe_pages}">\n'
             f"  <arabic>{safe_ar}</arabic>\n"
             f"  <verified_indonesian>{safe_id}</verified_indonesian>\n"

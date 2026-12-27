@@ -10,6 +10,22 @@ AnswerLanguagePref = Literal["auto", "id", "ar"]
 AnswerStatusType = Literal["answered", "abstained", "low_confidence"]
 ConfidenceLevelType = Literal["high", "medium", "low", "none"]
 DetectedLanguageType = Literal["ar", "id", "mixed"]
+AnswerModeType = Literal["general_explanation", "evidence_grounded", "abstained"]
+QuestionTypeLiteral = Literal["general_concept", "ruling", "high_stakes", "out_of_scope"]
+EvidenceLevelType = Literal[
+    "kitab_diperiksa_ulama", "kitab_cek_otomatis", "penjelasan_umum", "tidak_ada_rujukan"
+]
+ReviewLevelType = Literal["scholar_reviewed", "auto_checked"]
+
+MAX_HISTORY_TURNS = 10
+MAX_HISTORY_TURN_CHARS = 2000
+
+
+class ConversationTurn(BaseModel):
+    """One prior conversation turn. Treated strictly as untrusted data by the LLM layer."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=MAX_HISTORY_TURN_CHARS)
 
 
 class AnswerAskRequest(BaseModel):
@@ -21,6 +37,7 @@ class AnswerAskRequest(BaseModel):
     language_preference: AnswerLanguagePref = "auto"
     max_sources: int = Field(default=5, ge=1, le=10)
     use_semantic: bool = True
+    history: list[ConversationTurn] = Field(default_factory=list, max_length=MAX_HISTORY_TURNS)
 
     @field_validator("question")
     @classmethod
@@ -59,6 +76,28 @@ class AnswerCitationRead(BaseModel):
     printed_page_labels: list[str] = Field(default_factory=list)
     locator_value: str | None = None
     living_reference_path: str
+    review_level: ReviewLevelType = "auto_checked"
+    review_label: str | None = None
+    source_type: str = "other_approved"
+    authority_type: str | None = None
+    authority_label: str | None = None
+
+
+class EvidenceLabelRead(BaseModel):
+    """Short UI label describing what kind of evidence backs the answer."""
+
+    level: EvidenceLevelType
+    text: str
+
+
+class ModelInfoRead(BaseModel):
+    """Traceability card: which model + prompt version produced this answer."""
+
+    answer_model: str
+    prompt_version: str
+    cached: bool = False
+    classifier_model: str | None = None
+    classification_source: Literal["model", "keyword"] | None = None
 
 
 class AnswerAskResponse(BaseModel):
@@ -82,3 +121,10 @@ class AnswerAskResponse(BaseModel):
     disclaimer: str
     abstention_reason: str | None = None
     stage_timings_ms: dict[str, float] = Field(default_factory=dict)
+    answer_mode: AnswerModeType = "abstained"
+    question_type: QuestionTypeLiteral = "ruling"
+    evidence_label: EvidenceLabelRead | None = None
+    general_context: str | None = None
+    standalone_question: str | None = None
+    model_info: ModelInfoRead | None = None
+    citations_by_madhhab: dict[str, list[uuid.UUID]] = Field(default_factory=dict)

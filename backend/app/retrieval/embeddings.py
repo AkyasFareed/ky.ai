@@ -242,3 +242,82 @@ class EmbeddingPipelineService:
                 skipped += 1
         self._db.commit()
         return updated, skipped
+
+
+class CachingQueryEmbeddingProvider:
+    """EmbeddingProvider decorator adding a DB-backed cache for RETRIEVAL_QUERY vectors.
+
+    Document embeddings (``RETRIEVAL_DOCUMENT``) always pass straight through.
+    When a ``usage_tracker`` (``app.llm.usage.UsageTracker``) is supplied, every
+    real (non-cached) query-embedding call is recorded and the daily Gemini
+    request budget is enforced (exhaustion -> ``EmbeddingError``, so semantic
+    retrieval degrades gracefully to lexical-only).
+    """
+
+    def __init__(
+        self,
+        inner: EmbeddingProvider,
+        db: Session,
+        *,
+        ttl_sec: int = 30 * 86400,
+        enabled: bool = True,
+        usage_tracker: object | None = None,
+    ) -> None:
+        from app.llm.cache import QueryEmbeddingCacheStore
+
+        self._inner = inner
+        self._store = QueryEmbeddingCacheStore(db, ttl_sec=ttl_sec)
+        self._enabled = enabled and ttl_sec > 0
+        self._tracker = usage_tracker
+        self.cache_hits = 0
+        self.cache_misses = 0
+
+    @property
+    def spec(self) -> EmbeddingSpec:
+        return self._inner.spec
+
+    def embed_text(self, text: str, *, task_type: EmbeddingTaskType) -> list[float]:
+        if task_type != "RETRIEVAL_QUERY":
+            return self._inner.embed_text(text, task_type=task_type)
+        spec = self._inner.spec
+        key = self._store.key(
+            spec.model_name, spec.model_version, spec.dimensions, task_type, text
+        )
+        if self._enabled:
+            cached = self._store.get(key, spec.dimensions)
+            if cached is not None:
+                self.cache_hits += 1
+                return cached
+        self.cache_misses += 1
+        tracker = self._tracker
+        if tracker is not None and tracker.budget_exhausted():  # type: ignore[attr-defined]
+            raise EmbeddingError("Daily Gemini request budget exhausted.")
+        t0 = time.perf_counter()
+        status = "ok"
+        try:
+            vector = self._inner.embed_text(text, task_type=task_type)
+        except EmbeddingError:
+            status = "unavailable"
+            raise
+        finally:
+            if (
+                tracker is not None
+                and isinstance(self._inner, GeminiEmbeddingProvider)
+                and self._inner.is_configured()
+            ):
+                tracker.record(  # type: ignore[attr-defined]
+                    model=spec.model_name,
+                    purpose="query_embedding",
+                    status=status,
+                    prompt_version=None,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+                )
+        if self._enabled:
+            self._store.put(
+                key,
+                vector,
+                model_name=spec.model_name,
+                model_version=spec.model_version,
+                dims=spec.dimensions,
+            )
+        return vector

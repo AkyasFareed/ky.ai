@@ -1,20 +1,24 @@
-"""Lightweight httpx Gemini Answer Generator provider with structured JSON output."""
+"""Grounded answer generator providers (Gemini only) with structured JSON output."""
 
 import json
 import logging
-import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-import httpx
-
 from app.core.config import Settings, get_settings
+from app.llm.gemini import GEMINI_BASE_URL, GeminiClient
+from app.llm.prompts import GROUNDED_ANSWER_ID, GROUNDED_ANSWER_SCHEMA, GROUNDED_ANSWER_VERSION
+from app.llm.provider import LLMBudgetExceededError, LLMError, LLMRequest, StructuredLLMProvider
 
 logger = logging.getLogger(__name__)
 
 
 class AnswerGenerationError(RuntimeError):
     """Raised when the answer generation provider fails or returns invalid output."""
+
+
+class AnswerBudgetExceededError(AnswerGenerationError):
+    """Raised when the daily Gemini request budget is exhausted."""
 
 
 @dataclass(frozen=True)
@@ -57,7 +61,11 @@ def _parse_generated_json(raw_text: str) -> GeneratedAnswerPayload:
         data: Any = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         raise AnswerGenerationError("Answer provider returned non-JSON output.") from exc
+    return parse_generated_payload(data)
 
+
+def parse_generated_payload(data: Any) -> GeneratedAnswerPayload:
+    """Validate a decoded JSON object into a GeneratedAnswerPayload."""
     if not isinstance(data, dict):
         raise AnswerGenerationError("Answer provider JSON root must be an object.")
 
@@ -73,6 +81,8 @@ def _parse_generated_json(raw_text: str) -> GeneratedAnswerPayload:
         if not statement:
             continue
         raw_ids = item.get("cited_passage_ids") or []
+        if not isinstance(raw_ids, list):
+            raw_ids = []
         cited = tuple(str(pid).strip() for pid in raw_ids if str(pid).strip())
         madhhab = item.get("madhhab")
         parsed_claims.append(
@@ -96,17 +106,67 @@ def _parse_generated_json(raw_text: str) -> GeneratedAnswerPayload:
     )
 
 
-class GeminiAnswerProvider:
-    """Lightweight REST client for Gemini structured grounded answer generation."""
+class LLMGroundedAnswerProvider:
+    """Grounded answer generation on top of the shared (tracked) Gemini LLM layer."""
 
-    BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+    def __init__(
+        self,
+        llm: StructuredLLMProvider,
+        *,
+        model: str,
+        timeout_sec: float,
+        thinking_level: str | None = None,
+    ) -> None:
+        self._llm = llm
+        self._model = model
+        self._timeout = timeout_sec
+        self._thinking = thinking_level
+        self.deadline: float | None = None
+
+    def generate_answer(
+        self,
+        *,
+        system_instruction: str,
+        user_prompt: str,
+    ) -> GeneratedAnswerPayload:
+        try:
+            resp = self._llm.generate_json(
+                LLMRequest(
+                    purpose="grounded_answer",
+                    model=self._model,
+                    prompt_id=GROUNDED_ANSWER_ID,
+                    prompt_version=GROUNDED_ANSWER_VERSION,
+                    system_instruction=system_instruction,
+                    user_prompt=user_prompt,
+                    response_schema=GROUNDED_ANSWER_SCHEMA,
+                    temperature=0.1,
+                    timeout_sec=self._timeout,
+                    thinking_level=self._thinking,
+                    deadline=self.deadline,
+                )
+            )
+        except LLMBudgetExceededError as exc:
+            raise AnswerBudgetExceededError(str(exc)) from exc
+        except LLMError as exc:
+            raise AnswerGenerationError(str(exc)) from exc
+        return parse_generated_payload(resp.data)
+
+
+class GeminiAnswerProvider:
+    """Legacy-compatible Gemini grounded answer provider (delegates to app.llm.GeminiClient).
+
+    Untracked: prefer LLMGroundedAnswerProvider(TrackedLLM(...)) inside the answer
+    service so usage rows and the daily budget apply.
+    """
+
+    BASE_URL = GEMINI_BASE_URL
 
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or get_settings()
+        self._client = GeminiClient(self._settings)
 
     def is_configured(self) -> bool:
-        key = self._settings.GEMINI_API_KEY
-        return key is not None and bool(key.get_secret_value().strip())
+        return self._client.is_configured()
 
     def generate_answer(
         self,
@@ -116,60 +176,8 @@ class GeminiAnswerProvider:
     ) -> GeneratedAnswerPayload:
         if not self.is_configured():
             raise AnswerGenerationError("GEMINI_API_KEY is not configured for answer generation.")
-
-        assert self._settings.GEMINI_API_KEY is not None
-        api_key = self._settings.GEMINI_API_KEY.get_secret_value().strip()
-        model = self._settings.GEMINI_ANSWER_MODEL.strip()
-        model_path = model if model.startswith("models/") else f"models/{model}"
-        url = f"{self.BASE_URL}/{model_path}:generateContent"
-
-        payload = {
-            "systemInstruction": {"parts": [{"text": system_instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "temperature": 0.1,
-                "responseMimeType": "application/json",
-            },
-        }
-
-        attempts = self._settings.GEMINI_ANSWER_MAX_RETRIES + 1
-        last_error: Exception | None = None
-
-        for attempt in range(1, attempts + 1):
-            try:
-                with httpx.Client(timeout=self._settings.GEMINI_ANSWER_TIMEOUT_SEC) as client:
-                    resp = client.post(
-                        url,
-                        headers={"x-goog-api-key": api_key},
-                        json=payload,
-                    )
-                    if resp.status_code == 429 or resp.status_code >= 500:
-                        last_error = AnswerGenerationError(
-                            f"Gemini Answer API returned HTTP {resp.status_code}."
-                        )
-                        if attempt < attempts:
-                            time.sleep(0.5 * attempt)
-                            continue
-                        raise last_error
-                    resp.raise_for_status()
-                    body = resp.json()
-                    candidates = body.get("candidates") or []
-                    if not candidates:
-                        raise AnswerGenerationError("Gemini Answer API returned no candidates.")
-                    parts = candidates[0].get("content", {}).get("parts") or []
-                    text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
-                    if not text.strip():
-                        raise AnswerGenerationError("Gemini Answer API returned empty content.")
-                    return _parse_generated_json(text)
-            except httpx.HTTPError as exc:
-                # Never log URL/key
-                last_error = AnswerGenerationError(
-                    f"Gemini Answer API request failed ({type(exc).__name__})."
-                )
-                logger.warning("Gemini answer attempt %s failed: %s", attempt, type(exc).__name__)
-                if attempt < attempts:
-                    time.sleep(0.5 * attempt)
-                    continue
-                raise last_error from exc
-
-        raise last_error or AnswerGenerationError("Gemini Answer API failed after retries.")
+        return LLMGroundedAnswerProvider(
+            self._client,
+            model=self._settings.GEMINI_ANSWER_MODEL.strip(),
+            timeout_sec=self._settings.GEMINI_ANSWER_TIMEOUT_SEC,
+        ).generate_answer(system_instruction=system_instruction, user_prompt=user_prompt)

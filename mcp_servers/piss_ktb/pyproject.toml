@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kyai-piss-ktb-mcp"
+version = "0.1.0"
+description = "Read-only MCP server for the PISS-KTB community fiqh Q&A Blogger feed (Ky.ai)."
+requires-python = ">=3.12"
+# The parser/client core is shared with the backend (backend/app/integrations/piss_ktb)
+# and needs only these runtime dependencies. See README "Shared core".
+dependencies = [
+    "mcp>=1.9.0,<2.0.0",
+    "httpx>=0.27.0,<1.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+    "pydantic-settings>=2.6.0,<3.0.0",
+]
+
+[project.scripts]
+piss-ktb-mcp = "piss_ktb_mcp.server:main"
+
+[tool.setuptools.packages.find]
+include = ["piss_ktb_mcp*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
 import { Footer } from "@/components/layout/Footer";
@@ -8,17 +8,31 @@ import { appConfig } from "@/lib/config";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: `${appConfig.appName} — Verified Islamic Knowledge Platform`,
+  title: `${appConfig.appName} — Tanya Fiqih dari Kitab`,
   description:
-    "Foundational web interface for a curated, reference-traceable Islamic knowledge platform.",
+    "Ky.ai membantu mencari rujukan kitab fiqih madzhab Syafi'i dengan kutipan yang bisa dicek. Ky.ai mengutip kitab, bukan berfatwa.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="id">
       <body className="flex min-h-screen flex-col antialiased">
+        <a
+          href="#konten-utama"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2"
+        >
+          Langsung ke isi halaman
+        </a>
         <Header />
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
+        <main
+          id="konten-utama"
+          className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8"
+        >
           {children}
         </main>
         <Footer />

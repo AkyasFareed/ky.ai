@@ -193,6 +193,11 @@ class StagingRecordRead(BaseModel):
     text_transcription_verified: bool
     translation_verified: bool
     scholarly_attribution_verified: bool
+    source_metadata_verified_by: str | None = None
+    text_transcription_verified_by: str | None = None
+    translation_verified_by: str | None = None
+    scholarly_attribution_verified_by: str | None = None
+    approved_by: str | None = None
 
     license_status: LicenseStatus
     license_evidence: str | None
