@@ -29,7 +29,7 @@ _SECURITY_RULE = (
 
 CLASSIFY_QUESTION = PromptTemplate(
     id="classify_question",
-    version="1.0.0",
+    version="1.2.0",
     system_instruction=(
         "You classify questions sent to Ky.ai, an Islamic knowledge reference assistant for "
         "Indonesian Muslims (default madhhab Shafi'i). You never answer the question.\n"
@@ -50,7 +50,13 @@ CLASSIFY_QUESTION = PromptTemplate(
         "unlawful harm.\n"
         "When unsure between general_concept and ruling, choose ruling.\n"
         "`language`: language of the question (id, ar, or other). `wants_arabic_answer`: true "
-        "only if the question is written in Arabic or explicitly asks for an Arabic answer."
+        "only if the question is written in Arabic or explicitly asks for an Arabic answer.\n"
+        "`search_queries_ar`: 1-3 SHORT classical Arabic fiqh search phrases (2-4 words each, "
+        "no harakat) that would appear in Shafi'i fiqh books discussing this question, e.g. "
+        "'فروض الوضوء', 'نواقض الوضوء', 'قضاء الصلاة الفائتة'. Empty list for out_of_scope/unsafe.\n"
+        "`search_keywords_id`: 1-3 short Indonesian keywords, MOST SPECIFIC FIRST, 1-2 words "
+        "each, no madhhab names, e.g. ['syarat wudhu', 'wudhu'] or ['qadha shalat', 'shalat']. "
+        "These are search terms only, never an answer."
     ),
     response_schema={
         "type": "OBJECT",
@@ -62,6 +68,8 @@ CLASSIFY_QUESTION = PromptTemplate(
             "language": {"type": "STRING", "enum": ["id", "ar", "other"]},
             "wants_arabic_answer": {"type": "BOOLEAN"},
             "topic": {"type": "STRING"},
+            "search_queries_ar": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "search_keywords_id": {"type": "ARRAY", "items": {"type": "STRING"}},
         },
         "required": ["question_type", "language", "wants_arabic_answer"],
     },

@@ -62,3 +62,16 @@ flowchart LR
 - "apa saja syarat sah wudhu menurut madzhab syafii?" → Mode B, `citation_coverage = 1.0`, 4 kutipan nyata (Fathul Qarib hal. 31, al-Muqaddimah al-Hadhramiyyah hal. 27, Matn Abi Syuja' hal. 3, Raudhatut Thalibin hal. 47), Arab verbatim dari DB, label 🟡, ±20 detik.
 - "apa itu thaharah?" → karena bukti tersedia, sistem memilih Mode B (Fathul Qarib hal. 24, at-Tadzkirah hal. 9) dan bukan Mode A.
 - Ini **uji integrasi**, bukan ukuran akurasi keagamaan; belum ada kutipan yang diperiksa ulama.
+
+## Pencarian langsung saat ditanya (2026-12-29)
+
+Ky.ai kini bekerja seperti asisten chat: user cukup bertanya, dan sumbernya dicari saat itu juga.
+
+1. Gemini (flash-lite, saat klasifikasi) mengusulkan **frasa pencarian Arab** (mis. `فروض الوضوء`) dan **kata kunci Indonesia**. Ini hanya kata pencarian, bukan bukti.
+2. Pencarian ke korpus lokal memakai kata-kata user; jika tidak ada hit yang jelas sesuai topik (cocok kata, atau kemiripan makna ≥ 0,68), pencarian diulang dengan frasa Arab.
+3. Jika korpus belum punya bukti kuat, Ky.ai **mencari di Syamilah MCP saat itu** (maks. 4 halaman, ±16 detik). Halaman melewati aturan yang sama dengan pengambilan terjadwal: lisensi klasik (≤ 1350 H), cek integritas/provenance, karantina, kuota harian, jeda darurat. Yang lolos langsung di-embedding lalu dipakai menjawab, berlabel 🟡 "dicek otomatis".
+4. Bersamaan, Ky.ai mencari **PISS-KTB** lewat feed resmi Blogger dan menampilkan **penunjuk saja** (judul, tautan, tahun, label, nama kitab yang dirujuk). Isi tanya-jawabnya tidak disimpan, dikutip, atau diringkas sampai ada izin tertulis. Kitab yang dirujuk PISS-KTB dimasukkan antrean untuk dicari di Syamilah.
+5. Jawaban disusun Gemini 3.5 Flash (*thinking* minimal, ±16 detik). Jika Flash sibuk, satu percobaan ulang memakai Gemini Flash-Lite; model yang benar-benar dipakai tercatat di `model_info.answer_model`.
+6. Penjaga kutipan tetap berlaku: jika jawaban tidak didukung kutipan, Ky.ai tidak menjawab.
+
+Uji nyata (PostgreSQL lokal, bukan produksi): "apa saja yang membatalkan puasa?" dan "apakah menyentuh lawan jenis membatalkan wudhu?" terjawab dari halaman Syamilah yang diambil saat itu, beserta 3 tautan PISS-KTB yang relevan; "hukum shalat jumat bagi musafir" tetap tidak dijawab karena halaman yang ditemukan tidak mendukung jawaban. Total waktu 25–47 detik per pertanyaan baru; pertanyaan berikutnya pada topik yang sama jauh lebih cepat.

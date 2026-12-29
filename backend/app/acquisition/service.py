@@ -272,6 +272,96 @@ class AcquisitionService:
             await self._rate_limit(name)
             self._ledger.consume(name, "mcp_calls")
 
+    # ================================================================ live lookup
+    async def acquire_for_question(
+        self, queries_ar: list[str] | tuple[str, ...], *, max_pages: int = 5,
+        deadline: float | None = None, embed_deadline: float | None = None,
+    ) -> dict[str, Any]:
+        """Search Shamela for one user question and ingest the best pages right now.
+
+        Same rules as the scheduled pipeline: licence policy, integrity/provenance checks,
+        quarantine, daily quotas and the emergency pause. Only pages that pass become
+        public ``auto_checked`` passages. Returns a small report for the answer response.
+        """
+        report: dict[str, Any] = {"attempted": False, "found": 0, "imported": 0, "reason": None}
+        queries = [q for q in queries_ar if q.strip()][:3]
+        if not queries:
+            report["reason"] = "no_queries"
+            return report
+        if not self._settings.ACQUISITION_ENABLED or self._is_paused():
+            report["reason"] = "paused"
+            return report
+        if self._ledger.remaining("shamela", "mcp_calls") < 2:
+            report["reason"] = "quota"
+            return report
+        conn = self._connector("shamela")
+        if conn is None:
+            report["reason"] = "connector_unavailable"
+            return report
+        report["attempted"] = True
+        if hasattr(conn, "discovery_date_to"):
+            conn.discovery_date_to = self._discovery_date_to()
+        subject = SubjectQuery(
+            key="live_question", label_id="Pertanyaan pengguna", keywords_ar=tuple(queries),
+            keywords_id=(), category_hints=tuple(str(c) for c in self._settings.ACQUISITION_FIQH_CATEGORY_IDS),
+        )
+        try:
+            page = await conn.discover(subject, limit=max_pages)
+        except QuotaExceeded:
+            report["reason"] = "quota"
+            return report
+        refs = list(page.items)[:max_pages]
+        report["found"] = len(refs)
+        self._register_refs("shamela", refs, None, priority=30)
+        self._db.commit()
+        wanted: list[str] = []
+        for ref in refs:
+            book = self._book_by_key("shamela", ref.book_external_id or ref.external_id)
+            if book is not None and book.license_status == "approved":
+                wanted.append(ref.external_id)
+        if not wanted:
+            report["reason"] = "no_licensed_pages"
+            return report
+        if deadline is not None and self._clock() > deadline:
+            report["reason"] = "time_budget"
+            return report
+        try:
+            fetched = await conn.fetch_many(wanted)
+        except QuotaExceeded:
+            report["reason"] = "quota"
+            return report
+        new_passages: list[uuid.UUID] = []
+        for ext in wanted:
+            value = fetched.get(ext)
+            if value is None or isinstance(value, Exception):
+                continue
+            job = self._db.scalar(select(AcquisitionJob).where(
+                AcquisitionJob.idempotency_key == f"fetch:shamela:{ext}"))
+            try:
+                status, res = self._ingest_item(value, job)
+                if job is not None and job.status in ("queued", "running"):
+                    complete_job(job, status=status, result={**res, "via": "live_question"})
+                self._db.commit()
+                if res.get("outcome") == "imported":
+                    report["imported"] += 1
+                    check = self._db.scalar(select(AcquisitionRecordCheck).where(
+                        AcquisitionRecordCheck.staging_record_id == uuid.UUID(res["staging_record_id"])))
+                    if check is not None and check.passage_id is not None:
+                        new_passages.append(check.passage_id)
+            except Exception as exc:  # noqa: BLE001
+                self._db.rollback()
+                logger.warning("Live ingest failed for %s: %s", ext, exc)
+        if report["imported"]:
+            # Embed exactly the pages just added (not the older backlog) so this question
+            # can find them now.
+            report["embedded"] = self._embed_backlog(
+                deadline=embed_deadline if embed_deadline is not None else deadline,
+                limit=len(new_passages),
+                passage_ids=new_passages,
+            )
+        report["reason"] = "ok" if report["imported"] else "nothing_passed_checks"
+        return report
+
     # ================================================================ run loop
     async def run(self, *, max_jobs: int | None = None, actor: ActorContext = SYSTEM_ACTOR,
                   trigger: str = "manual") -> RunResult:
@@ -810,20 +900,22 @@ class AcquisitionService:
     def _embed_recent(self) -> None:
         self._embed_backlog(deadline=None, limit=self._settings.ACQUISITION_FETCH_BATCH_PAGES)
 
-    def _embed_backlog(self, *, deadline: float | None, limit: int = 50) -> int:
+    def _embed_backlog(self, *, deadline: float | None, limit: int = 50,
+                       passage_ids: list[uuid.UUID] | None = None) -> int:
         if not self._settings.ACQUISITION_EMBED_AFTER_IMPORT or self._embedding_provider is None:
             return 0
         from app.retrieval.embeddings import EmbeddingError, EmbeddingPipelineService
 
         pipeline = EmbeddingPipelineService(self._db, self._embedding_provider)
         done = 0
-        checks = self._db.scalars(
-            select(AcquisitionRecordCheck).where(
-                AcquisitionRecordCheck.outcome == "imported",
-                AcquisitionRecordCheck.embedded.is_(False),
-                AcquisitionRecordCheck.passage_id.is_not(None),
-            ).order_by(AcquisitionRecordCheck.created_at.asc()).limit(limit)
-        ).all()
+        stmt = select(AcquisitionRecordCheck).where(
+            AcquisitionRecordCheck.outcome == "imported",
+            AcquisitionRecordCheck.embedded.is_(False),
+            AcquisitionRecordCheck.passage_id.is_not(None),
+        )
+        if passage_ids is not None:
+            stmt = stmt.where(AcquisitionRecordCheck.passage_id.in_(passage_ids))
+        checks = self._db.scalars(stmt.order_by(AcquisitionRecordCheck.created_at.asc()).limit(limit)).all()
         for check in checks:
             if deadline is not None and self._clock() > deadline:
                 break

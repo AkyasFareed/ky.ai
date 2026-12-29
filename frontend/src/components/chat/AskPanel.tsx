@@ -11,6 +11,7 @@ import {
 
 import { AnswerCard } from "@/components/chat/AnswerCard";
 import { EXAMPLE_QUESTIONS } from "@/components/chat/examples";
+import { KyMark } from "@/components/layout/icons";
 import {
   answerToHistoryText,
   askGroundedQuestion,
@@ -194,66 +195,133 @@ export function AskPanel({
 
   const lastUserIsPending =
     messages.length > 0 && messages[messages.length - 1].role === "user";
+  const isEmpty = messages.length === 0 && !loading && !failed;
   let answerCount = 0;
 
+  const composer = (
+    <form
+      onSubmit={handleSubmit}
+      aria-label="Tulis pertanyaan"
+      className={
+        isEmpty
+          ? "w-full"
+          : "sticky bottom-0 z-10 -mx-4 bg-gradient-to-t from-[var(--surface-bg)] from-70% to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-6 sm:mx-0 sm:px-0"
+      }
+    >
+      <label htmlFor="ask-question-input" className="sr-only">
+        Pertanyaan Anda
+      </label>
+      <div className="rounded-3xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-2 shadow-[0_20px_60px_-30px_rgba(52,192,122,0.35)] focus-within:border-[var(--accent-primary)]">
+        <textarea
+          id="ask-question-input"
+          ref={inputRef}
+          rows={isEmpty ? 3 : 1}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={handleKeyDown}
+          dir={isInputRtl ? "rtl" : "ltr"}
+          lang={isInputRtl ? "ar" : undefined}
+          aria-describedby="ask-input-hint"
+          placeholder={
+            messages.length > 0
+              ? "Tulis pertanyaan lanjutan…"
+              : "Tanyakan masalah fiqih atau syariat… (bahasa Indonesia atau Arab)"
+          }
+          className={`max-h-48 min-h-12 w-full resize-none bg-transparent px-3 py-2.5 text-[var(--ink-primary)] focus:outline-none ${
+            isInputRtl ? "font-arabic text-right text-[22px]" : "text-base"
+          }`}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-1">
+          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-[var(--surface-border)] px-3 text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={compareAll}
+              onChange={(e) => setCompareAll(e.target.checked)}
+              className="h-4 w-4 accent-[var(--accent-primary)]"
+            />
+            Bandingkan 4 madzhab
+          </label>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-[var(--ink-muted)] sm:inline">
+              {compareAll ? "4 madzhab" : formatMadhhabLabel(baseMadhhab)}
+            </span>
+            <button
+              type="submit"
+              disabled={loading || question.trim().length === 0}
+              className="min-h-10 shrink-0 cursor-pointer rounded-full bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--on-gold)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Tanya
+            </button>
+          </div>
+        </div>
+      </div>
+      <p id="ask-input-hint" className="mt-2 text-center text-xs text-[var(--ink-muted)]">
+        Enter untuk kirim · Shift+Enter untuk baris baru · Ky.ai mengutip kitab, bukan berfatwa.
+        Riwayat hanya disimpan sementara di tab ini; jangan menulis data pribadi.
+      </p>
+    </form>
+  );
+
+  if (isEmpty) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100vh-14rem)] w-full max-w-3xl flex-col items-center justify-center gap-6 py-6">
+        <div className="space-y-2 text-center">
+          <p lang="ar" dir="rtl" className="font-arabic text-2xl text-[var(--gold)]">
+            بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيْمِ
+          </p>
+          <p className="text-2xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-3xl">
+            Mau tanya apa seputar fiqih &amp; syariat?
+          </p>
+          <p className="mx-auto max-w-xl text-sm leading-relaxed text-[var(--ink-secondary)]">
+            Ky.ai mencari jawabannya di kitab (Maktabah Syamilah) dan menampilkan kutipannya, plus
+            pembahasan bahtsul masail terkait dari PISS-KTB. Jika rujukannya belum ada, Ky.ai berterus terang.
+          </p>
+        </div>
+        {composer}
+        <ul className="grid w-full gap-2 sm:grid-cols-2" aria-label="Contoh pertanyaan">
+          {EXAMPLE_QUESTIONS.map((example) => {
+            const arabic = containsArabicScript(example);
+            return (
+              <li key={example}>
+                <button
+                  type="button"
+                  onClick={() => void sendQuestion(example)}
+                  dir={arabic ? "rtl" : undefined}
+                  lang={arabic ? "ar" : undefined}
+                  className={`min-h-12 w-full cursor-pointer rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)]/70 px-4 py-3 text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] ${
+                    arabic ? "font-arabic text-right text-[22px] leading-snug" : "text-left text-sm"
+                  }`}
+                >
+                  {example}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-[var(--ink-secondary)]">
-          Madzhab: <strong className="text-[var(--ink-primary)]">{compareAll ? "4 madzhab (dibandingkan)" : formatMadhhabLabel(baseMadhhab)}</strong>
-        </p>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={startNewConversation}
-            className="min-h-10 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
-          >
-            Percakapan baru
-          </button>
-        )}
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={startNewConversation}
+          className="min-h-10 cursor-pointer rounded-full border border-[var(--surface-border)] px-4 py-2 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
+        >
+          Percakapan baru
+        </button>
       </div>
 
-      {/* Message list */}
       <section
         role="log"
         aria-live="polite"
         aria-relevant="additions"
         aria-label="Percakapan"
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-6"
       >
-        {messages.length === 0 && !loading && (
-          <div className="rounded-2xl border border-dashed border-[var(--surface-border)] bg-[var(--surface-paper)] p-5">
-            <p className="text-base font-medium text-[var(--ink-primary)]">
-              Tulis pertanyaan Anda tentang fiqih dalam bahasa Indonesia atau Arab.
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">
-              Ky.ai mencari jawabannya di kitab dan menampilkan kutipannya. Jika rujukannya
-              belum ada, Ky.ai akan berterus terang.
-            </p>
-            <p className="mt-4 text-sm font-semibold text-[var(--ink-primary)]">Contoh pertanyaan:</p>
-            <ul className="mt-2 flex flex-wrap gap-2" aria-label="Contoh pertanyaan">
-              {EXAMPLE_QUESTIONS.map((example) => {
-                const arabic = containsArabicScript(example);
-                return (
-                  <li key={example}>
-                    <button
-                      type="button"
-                      onClick={() => void sendQuestion(example)}
-                      dir={arabic ? "rtl" : undefined}
-                      lang={arabic ? "ar" : undefined}
-                      className={`min-h-10 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--surface-card)] px-3.5 py-2 text-left text-[var(--accent-primary)] hover:bg-[var(--accent-subtle)] ${
-                        arabic ? "font-arabic text-[22px] leading-snug" : "text-sm font-medium"
-                      }`}
-                    >
-                      {example}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
         {messages.map((message) => {
           if (message.role === "user") {
             const arabic = containsArabicScript(message.content);
@@ -263,7 +331,7 @@ export function AskPanel({
                   data-testid="user-message"
                   dir={arabic ? "rtl" : undefined}
                   lang={arabic ? "ar" : undefined}
-                  className={`max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[var(--accent-primary)] px-4 py-2.5 text-[var(--on-accent)] ${
+                  className={`max-w-[85%] whitespace-pre-line rounded-3xl rounded-br-md bg-[var(--surface-raised)] px-4 py-2.5 text-[var(--ink-primary)] ${
                     arabic ? "font-arabic arabic-text text-right" : "text-base"
                   }`}
                 >
@@ -274,18 +342,19 @@ export function AskPanel({
             );
           }
           answerCount += 1;
-          return <AnswerCard key={message.id} response={message.response} turnNumber={answerCount} />;
+          return (
+            <div key={message.id} className="flex gap-3">
+              <div className="mt-1 hidden shrink-0 sm:block">
+                <KyMark size={32} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <AnswerCard response={message.response} turnNumber={answerCount} />
+              </div>
+            </div>
+          );
         })}
 
-        {loading && (
-          <div
-            role="status"
-            className="flex items-center gap-2 self-start rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-3 text-base text-[var(--ink-secondary)]"
-          >
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--accent-primary)]" />
-            Mencari rujukan di kitab…
-          </div>
-        )}
+        {loading && <PendingAnswer />}
 
         {failed && !loading && (
           <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-950">
@@ -303,59 +372,35 @@ export function AskPanel({
         <div ref={bottomRef} />
       </section>
 
-      {/* Sticky input */}
-      <form
-        onSubmit={handleSubmit}
-        aria-label="Tulis pertanyaan"
-        className="sticky bottom-0 z-10 -mx-4 border-t border-[var(--surface-border)] bg-[var(--surface-bg)]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:bg-[var(--surface-card)] sm:px-4"
-      >
-        <label htmlFor="ask-question-input" className="sr-only">
-          Pertanyaan Anda
-        </label>
-        <div className="flex items-end gap-2">
-          <textarea
-            id="ask-question-input"
-            ref={inputRef}
-            rows={2}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={handleKeyDown}
-            dir={isInputRtl ? "rtl" : "ltr"}
-            lang={isInputRtl ? "ar" : undefined}
-            aria-describedby="ask-input-hint"
-            placeholder={messages.length > 0 ? "Tulis pertanyaan lanjutan…" : "Tulis pertanyaan Anda…"}
-            className={`max-h-48 min-h-12 w-full flex-1 resize-y rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-2.5 text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 ${
-              isInputRtl ? "font-arabic text-right text-[22px]" : "text-base"
-            }`}
-          />
-          <button
-            type="submit"
-            disabled={loading || question.trim().length === 0}
-            className="min-h-12 shrink-0 rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Tanya
-          </button>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium text-[var(--ink-primary)]">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={compareAll}
-              onChange={(e) => setCompareAll(e.target.checked)}
-              className="h-5 w-5 accent-[var(--accent-primary)]"
-            />
-            Bandingkan 4 madzhab
-          </label>
-          <p id="ask-input-hint" className="text-xs text-[var(--ink-secondary)]">
-            Enter untuk kirim · Shift+Enter untuk baris baru
-          </p>
-        </div>
-        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-          Riwayat percakapan hanya disimpan sementara di peramban ini dan hilang saat tab ditutup.
-          Jangan menulis data pribadi.
+      {composer}
+    </div>
+  );
+}
+
+/** Waiting state: shows real elapsed time only (no fake progress steps). */
+function PendingAnswer() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div role="status" className="flex gap-3">
+      <div className="mt-1 hidden shrink-0 sm:block">
+        <KyMark size={32} />
+      </div>
+      <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-3 text-base text-[var(--ink-secondary)]">
+        <p className="flex items-center gap-2">
+          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--accent-primary)]" />
+          Mencari rujukan di kitab… <span className="tabular-nums text-[var(--ink-muted)]">{seconds} dtk</span>
         </p>
-      </form>
+        {seconds >= 8 && (
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">
+            Jika rujukannya belum ada di perpustakaan Ky.ai, Ky.ai membuka kitab di Maktabah Syamilah
+            secara langsung. Ini bisa memakan waktu hingga sekitar 45 detik.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

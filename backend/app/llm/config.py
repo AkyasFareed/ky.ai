@@ -39,11 +39,16 @@ class LLMSettings(BaseSettings):
     # Default flash-lite: live 2026-12-27 gemini-3.5-flash took 20-120 s+ per call.
     GEMINI_GENERAL_MODEL: str | None = "gemini-3.5-flash-lite"
     # Thinking level per purpose (None -> omit thinkingConfig; model default).
-    GEMINI_ANSWER_THINKING_LEVEL: ThinkingLevel | None = "low"
+    # "minimal": measured 2026-12-29 on gemini-3.5-flash, grounded answers took ~16 s with
+    # citation coverage 1.0, vs ~42 s (timeouts) at "low" once live Shamela lookup is added.
+    GEMINI_ANSWER_THINKING_LEVEL: ThinkingLevel | None = "minimal"
     GEMINI_CLASSIFIER_THINKING_LEVEL: ThinkingLevel | None = None
 
     # Transport
     GEMINI_CLASSIFIER_TIMEOUT_SEC: float = Field(default=20.0, gt=0.0, le=120.0)
+    # Per-attempt cap for grounded answers so an overloaded call cannot eat the whole
+    # request (GEMINI_ANSWER_TIMEOUT_SEC may be larger in older deployments).
+    GEMINI_GROUNDED_ATTEMPT_TIMEOUT_SEC: float = Field(default=24.0, gt=0.0, le=120.0)
     GEMINI_RETRY_BASE_DELAY_SEC: float = Field(default=0.5, ge=0.0, le=10.0)
     GEMINI_RETRY_MAX_DELAY_SEC: float = Field(default=8.0, ge=0.0, le=60.0)
     # Total LLM time per /answers/ask request; keep below REQUEST_TIMEOUT_SECONDS so the
@@ -56,6 +61,15 @@ class LLMSettings(BaseSettings):
     LLM_GENERAL_EXPLANATION_ENABLED: bool = True
     LLM_RULING_GENERAL_CONTEXT_ENABLED: bool = True
     LLM_MAX_HISTORY_TURNS: int = Field(default=10, ge=0, le=10)
+
+    # Live source lookup at question time (Shamela MCP pages + PISS-KTB pointers).
+    LLM_LIVE_LOOKUP_ENABLED: bool = True
+    LLM_LIVE_PISS_KTB_ENABLED: bool = True
+    # Only search Shamela live when at least this much of the request deadline remains,
+    # so a grounded answer can still be generated afterwards.
+    LLM_LIVE_MIN_REMAINING_SEC: float = Field(default=36.0, ge=5.0, le=120.0)
+    LLM_LIVE_TIME_BUDGET_SEC: float = Field(default=16.0, ge=2.0, le=60.0)
+    LLM_LIVE_MAX_PAGES: int = Field(default=4, ge=1, le=10)
 
     # Daily request budget (Gemini calls per UTC day). None/0 -> unlimited.
     LLM_DAILY_REQUEST_BUDGET: int | None = Field(default=None, ge=0)

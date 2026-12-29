@@ -70,6 +70,25 @@ export interface AnswerCitation {
   source_type?: string | null;
 }
 
+/** Pointer to a related bahtsul masail / Q&A discussion (title + link only, never its text). */
+export interface RelatedDiscussion {
+  source: "piss_ktb";
+  title: string;
+  url: string;
+  published_at: string | null;
+  labels: string[];
+  cited_kitab: string[];
+}
+
+/** What the question-time source lookup did. */
+export interface LiveLookupInfo {
+  shamela_searched: boolean;
+  shamela_pages_found: number;
+  shamela_pages_added: number;
+  shamela_status: string;
+  piss_ktb_status: string;
+}
+
 export interface AskQuestionResponse {
   question: string;
   detected_language: string;
@@ -96,6 +115,8 @@ export interface AskQuestionResponse {
   general_context?: string | null;
   standalone_question?: string | null;
   model_info?: AnswerModelInfo | null;
+  related_discussions?: RelatedDiscussion[];
+  live_lookup?: LiveLookupInfo | null;
 }
 
 function truncate(text: string, maxChars: number): string {

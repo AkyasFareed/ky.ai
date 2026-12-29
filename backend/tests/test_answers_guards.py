@@ -164,7 +164,7 @@ def test_model_classifier_with_conservative_overrides() -> None:
     c = _classify("apa itu thaharah", llm)
     assert (c.question_type, c.source) == ("general_concept", "model")
     assert llm.requests[0].response_schema is not None
-    assert llm.requests[0].prompt_version == "1.0.0"
+    assert llm.requests[0].prompt_version == "1.2.0"
 
     # Model says concept but explicit ruling trigger => ruling
     assert _classify("hukum thaharah dengan air zamzam", llm).question_type == "ruling"

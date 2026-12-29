@@ -413,6 +413,61 @@ export function AnswerCard({ response, turnNumber }: AnswerCardProps) {
         </section>
       )}
 
+      {/* 4b. Kitab opened just now from Maktabah Syamilah */}
+      {response.live_lookup?.shamela_pages_added ? (
+        <p
+          data-testid="live-lookup-note"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+        >
+          Untuk pertanyaan ini Ky.ai baru saja membuka {response.live_lookup.shamela_pages_added} halaman
+          kitab dari Maktabah Syamilah. Halaman itu lolos pemeriksaan otomatis, tetapi belum diperiksa ulama.
+        </p>
+      ) : null}
+
+      {/* 4c. Related bahtsul masail discussions (pointers only) */}
+      {(response.related_discussions ?? []).length > 0 && (
+        <section
+          data-testid="related-discussions"
+          aria-label="Pembahasan terkait di PISS-KTB"
+          className="space-y-2 border-t border-[var(--surface-border)] pt-4"
+        >
+          <h3 className="text-base font-semibold text-[var(--ink-primary)]">
+            Pembahasan terkait di PISS-KTB
+          </h3>
+          <p className="text-sm text-[var(--ink-secondary)]">
+            Tanya-jawab dan kesimpulan bahtsul masail dari komunitas PISS-KTB. Ky.ai hanya
+            menautkan; baca pembahasan lengkapnya di situs aslinya.
+          </p>
+          <ul className="space-y-2">
+            {(response.related_discussions ?? []).map((item) => (
+              <li key={item.url}>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-xl border border-[var(--surface-border)] bg-[var(--surface-paper)] p-3 transition-colors hover:border-[var(--gold)]"
+                >
+                  <span className="block text-sm font-semibold text-[var(--ink-primary)]">
+                    {item.title}
+                    <span className="sr-only"> (membuka situs PISS-KTB di tab baru)</span>
+                  </span>
+                  <span className="mt-1 block text-xs text-[var(--ink-secondary)]">
+                    piss-ktb.com
+                    {item.published_at ? ` · ${new Date(item.published_at).getFullYear()}` : ""}
+                    {item.labels.length ? ` · ${item.labels.join(", ")}` : ""}
+                  </span>
+                  {item.cited_kitab.length > 0 && (
+                    <span className="mt-1 block text-xs text-[var(--gold)]">
+                      Merujuk: {item.cited_kitab.join(", ")}
+                    </span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* 5. Ikhtilaf */}
       {!isAbstained && citations.length > 0 && (
         <p
