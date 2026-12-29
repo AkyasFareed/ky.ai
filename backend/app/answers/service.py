@@ -25,7 +25,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app import PROCESS_STARTED_AT
+from app import cold_start_sec_ctx
 from app.answers.classifier import Classification, classify_question
 from app.answers.conversation import rewrite_followup
 from app.answers.gemini_client import (
@@ -277,12 +277,12 @@ class GroundedAnswerService:
             self._cfg.LLM_REQUEST_DEADLINE_SEC,
             max(2.0, self._settings.REQUEST_TIMEOUT_SECONDS - 5.0),
         )
-        now = time.monotonic()
-        since_start = now - PROCESS_STARTED_AT
-        if since_start < self._cfg.LLM_PLATFORM_LIMIT_SEC:
-            # Cold start: the platform clock began before this process was ready.
-            deadline_sec = min(deadline_sec, max(10.0, self._cfg.LLM_PLATFORM_LIMIT_SEC - since_start))
-        self._deadline = now + deadline_sec
+        cold_start = cold_start_sec_ctx.get()
+        if cold_start > 0:
+            # This request paid the cold start: the platform clock began before the process
+            # was ready, so the answer must finish that much sooner.
+            deadline_sec = min(deadline_sec, max(10.0, self._cfg.LLM_PLATFORM_LIMIT_SEC - cold_start))
+        self._deadline = time.monotonic() + deadline_sec
         if isinstance(self._answer_provider, LLMGroundedAnswerProvider):
             self._answer_provider.deadline = self._deadline
         timings: dict[str, float] = {}

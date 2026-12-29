@@ -306,21 +306,32 @@ class AcquisitionService:
             keywords_id=(), category_hints=tuple(str(c) for c in self._settings.ACQUISITION_FIQH_CATEGORY_IDS),
         )
         try:
-            page = await conn.discover(subject, limit=max_pages)
+            # Ask for more hits than we fetch: the best pages are often already stored,
+            # and re-fetching them adds nothing for this question.
+            page = await conn.discover(subject, limit=max_pages * 3)
         except QuotaExceeded:
             report["reason"] = "quota"
             return report
-        refs = list(page.items)[:max_pages]
+        refs = list(page.items)
         report["found"] = len(refs)
         self._register_refs("shamela", refs, None, priority=30)
         self._db.commit()
-        wanted: list[str] = []
+        known = set(self._db.scalars(select(AcquisitionRecordCheck.external_id).where(
+            AcquisitionRecordCheck.connector == "shamela",
+            AcquisitionRecordCheck.external_id.in_([r.external_id for r in refs]),
+        )).all()) if refs else set()
+        licensed: list[str] = []
         for ref in refs:
             book = self._book_by_key("shamela", ref.book_external_id or ref.external_id)
             if book is not None and book.license_status == "approved":
-                wanted.append(ref.external_id)
-        if not wanted:
+                licensed.append(ref.external_id)
+        wanted = [ext for ext in licensed if ext not in known][:max_pages]
+        report["already_stored"] = len([ext for ext in licensed if ext in known])
+        if not licensed:
             report["reason"] = "no_licensed_pages"
+            return report
+        if not wanted:
+            report["reason"] = "already_in_corpus"
             return report
         if deadline is not None and self._clock() > deadline:
             report["reason"] = "time_budget"
