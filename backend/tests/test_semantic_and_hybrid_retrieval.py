@@ -283,3 +283,32 @@ def test_hybrid_rrf_reranking_context_madhhab_and_graceful_fallback(
         empty_resp = engine.search("topik sama sekali tidak ada xyz999", use_semantic=False)
         assert empty_resp.evidence_status == "insufficient_evidence"
         assert empty_resp.results == []
+
+
+def test_fusion_loads_candidates_in_constant_queries(test_engine: Engine) -> None:
+    """Fusion must not run per-candidate queries: on a remote DB that cost ~40 s."""
+    from sqlalchemy import event
+
+    from app.retrieval.semantic import SemanticSearchResult
+
+    sf = create_session_factory(test_engine)
+    with sf() as session:
+        passages = _seed_synthetic_corpus(session)
+        session.expire_all()
+        hits = [SemanticSearchResult(passage_id=p.id, similarity=0.9, model_name="fake", model_version="1", dimensions=8) for p in passages]
+        statements: list[str] = []
+
+        def count(_conn, _cursor, statement, *_rest) -> None:
+            statements.append(statement.split("FROM", 1)[-1][:60])
+
+        event.listen(test_engine, "before_cursor_execute", count)
+        try:
+            items = HybridRetrievalEngine(session)._fuse_and_rerank(
+                lexical_hits=[], semantic_hits=hits, target_madhhab=None, limit=10
+            )
+        finally:
+            event.remove(test_engine, "before_cursor_execute", count)
+        assert len(items) == len(passages)
+        assert len(statements) <= 7, "\n".join(statements)
+        wudhu = next(i for i in items if i.passage_id == passages[1].id)
+        assert wudhu.printed_page_labels == ("10", "11")

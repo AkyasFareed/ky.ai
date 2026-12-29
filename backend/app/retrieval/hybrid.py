@@ -206,6 +206,11 @@ class HybridRetrievalEngine:
             stage_timings_ms=timings,
         )
 
+    def _load_by_id(self, model, ids: set) -> dict:
+        if not ids:
+            return {}
+        return {row.id: row for row in self._db.scalars(select(model).where(model.id.in_(ids))).all()}
+
     def _fuse_and_rerank(
         self,
         *,
@@ -224,6 +229,27 @@ class HybridRetrievalEngine:
         all_ids = list(dict.fromkeys([*lex_by_id.keys(), *sem_by_id.keys()]))
         if not all_ids:
             return []
+
+        # Load every row the loop needs in a few IN queries. Per-candidate lookups cost
+        # ~6 round trips each, which on a remote database (Vercel -> Neon) took ~40 s.
+        passages = {
+            p.id: p for p in self._db.scalars(select(Passage).where(Passage.id.in_(all_ids))).all()
+        }
+        source_ids = {p.source_id for p in passages.values() if p.source_id}
+        edition_ids = {p.edition_id for p in passages.values() if p.edition_id}
+        volume_ids = {p.volume_id for p in passages.values() if p.volume_id}
+        sources = self._load_by_id(Source, source_ids)
+        editions = self._load_by_id(Edition, edition_ids)
+        books = self._load_by_id(Book, {e.book_id for e in editions.values() if e.book_id})
+        volumes = self._load_by_id(Volume, volume_ids)
+        pages_by_passage: dict[uuid.UUID, list[Page]] = {}
+        for passage_id, page in self._db.execute(
+            select(PassagePage.passage_id, Page)
+            .join(Page, PassagePage.page_id == Page.id)
+            .where(PassagePage.passage_id.in_(list(passages)))
+            .order_by(PassagePage.passage_id, PassagePage.page_order.asc())
+        ).all():
+            pages_by_passage.setdefault(passage_id, []).append(page)
 
         items: list[HybridEvidenceItem] = []
         for pid in all_ids:
@@ -251,15 +277,15 @@ class HybridRetrievalEngine:
                 rrf_score += cfg.semantic_weight / (cfg.rrf_k + sem_rank)
                 methods.append("semantic")
 
-            passage = self._db.get(Passage, pid)
+            passage = passages.get(pid)
             if passage is None:
                 continue
 
             # Enrich provenance & multi-page/context relationships
-            source = self._db.get(Source, passage.source_id)
-            edition = self._db.get(Edition, passage.edition_id) if passage.edition_id else None
-            book = self._db.get(Book, edition.book_id) if edition else None
-            volume = self._db.get(Volume, passage.volume_id) if passage.volume_id else None
+            source = sources.get(passage.source_id)
+            edition = editions.get(passage.edition_id) if passage.edition_id else None
+            book = books.get(edition.book_id) if edition else None
+            volume = volumes.get(passage.volume_id) if passage.volume_id else None
             eff_madhhab = (
                 passage.madhhab
                 or (book.madhhab if book else None)
@@ -267,12 +293,7 @@ class HybridRetrievalEngine:
             )
             translation, trans_verified = verified_translation_or_none(passage)
 
-            page_rows = self._db.execute(
-                select(Page)
-                .join(PassagePage, PassagePage.page_id == Page.id)
-                .where(PassagePage.passage_id == passage.id)
-                .order_by(PassagePage.page_order.asc())
-            ).scalars().all()
+            page_rows = pages_by_passage.get(passage.id, [])
             page_ids = tuple(p.id for p in page_rows)
             printed_labels = tuple(p.printed_page_label or str(p.page_number) for p in page_rows)
 
