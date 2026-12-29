@@ -54,6 +54,9 @@ class LLMSettings(BaseSettings):
     # Total LLM time per /answers/ask request; keep below REQUEST_TIMEOUT_SECONDS so the
     # API returns an honest 200 "abstained" instead of a 504.
     LLM_REQUEST_DEADLINE_SEC: float = Field(default=50.0, gt=1.0, le=300.0)
+    # Hard limit of the hosting platform (Vercel maxDuration). A request served by a
+    # freshly started process loses the start-up seconds from its own deadline.
+    LLM_PLATFORM_LIMIT_SEC: float = Field(default=56.0, gt=5.0, le=900.0)
     GEMINI_MODELS_CHECK_TTL_SEC: int = Field(default=300, ge=0, le=86400)
 
     # Behaviour switches

@@ -133,3 +133,35 @@ def test_piss_ktb_topic_filter_unifies_spelling():
     assert _is_on_topic(post("SYNTHETIC Cara Mengqodho Sholat"), "qadha shalat") is True
     assert _is_on_topic(post("SYNTHETIC Aturan Qodho Sholat"), "qadha shalat") is True
     assert _is_on_topic(post("SYNTHETIC Shalat Jenazah"), "qadha shalat") is False
+
+
+def test_piss_ktb_topic_filter_unifies_batal_affixes():
+    from app.answers.live_sources import _is_on_topic
+
+    def post(title):
+        return PissPost(post_id="x", title=title, url="u", published_at=None, updated_at=None,
+                        labels=(), author=None, question=None, answer=None, text="")
+
+    assert _is_on_topic(post("SYNTHETIC JIKA MUNTAH, BATAL PUASA ?"), "membatalkan puasa") is True
+    assert _is_on_topic(post("SYNTHETIC Hal yang membatalkan puasa"), "pembatal puasa") is True
+    assert _is_on_topic(post("SYNTHETIC Batalnya wudhu"), "membatalkan puasa") is False
+
+
+def test_arabic_phrase_evidence_needs_whole_phrase_or_close_meaning():
+    """Same-chapter text (0.73) or one shared word (مبطلات الصلاة) must not stop the
+    Shamela lookup for مبطلات الصوم."""
+    from types import SimpleNamespace
+
+    from app.answers.service import _strong_arabic_evidence
+
+    def resp(*items):
+        return SimpleNamespace(evidence_status="sufficient", results=list(items))
+
+    def item(text, sim):
+        return SimpleNamespace(original_arabic_text=text, semantic_similarity=sim, lexical_rank=1)
+
+    phrases = ("مبطلات الصوم",)
+    assert _strong_arabic_evidence(resp(item("كتاب الصيام يجب صوم رمضان", 0.73)), phrases) is False
+    assert _strong_arabic_evidence(resp(item("فصل في مبطلات الصلاة", 0.69)), phrases) is False
+    assert _strong_arabic_evidence(resp(item("فصل في مُبْطِلَاتِ الصَّوْمِ وهي", 0.60)), phrases) is True
+    assert _strong_arabic_evidence(resp(item("نص آخر", 0.83)), phrases) is True

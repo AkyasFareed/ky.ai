@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app import PROCESS_STARTED_AT
 from app.answers.classifier import Classification, classify_question
 from app.answers.conversation import rewrite_followup
 from app.answers.gemini_client import (
@@ -71,6 +72,7 @@ from app.retrieval.embeddings import (
     GeminiEmbeddingProvider,
 )
 from app.retrieval.hybrid import HybridEvidenceItem, HybridRetrievalEngine, HybridSearchResponse
+from app.retrieval.normalization import normalize_arabic_search_text
 from app.retrieval.query_processor import process_query
 from app.schemas.answers import (
     AnswerAskRequest,
@@ -275,7 +277,12 @@ class GroundedAnswerService:
             self._cfg.LLM_REQUEST_DEADLINE_SEC,
             max(2.0, self._settings.REQUEST_TIMEOUT_SECONDS - 5.0),
         )
-        self._deadline = time.monotonic() + deadline_sec
+        now = time.monotonic()
+        since_start = now - PROCESS_STARTED_AT
+        if since_start < self._cfg.LLM_PLATFORM_LIMIT_SEC:
+            # Cold start: the platform clock began before this process was ready.
+            deadline_sec = min(deadline_sec, max(10.0, self._cfg.LLM_PLATFORM_LIMIT_SEC - since_start))
+        self._deadline = now + deadline_sec
         if isinstance(self._answer_provider, LLMGroundedAnswerProvider):
             self._answer_provider.deadline = self._deadline
         timings: dict[str, float] = {}
@@ -371,7 +378,7 @@ class GroundedAnswerService:
 
         # 5b. Live lookup: search Shamela now when the corpus has nothing (pages still go
         # through licence + integrity checks), and find related PISS-KTB discussions.
-        live = self._live_lookup(ctx, need_shamela=not _strong_evidence(retrieval_resp))
+        live = self._live_lookup(ctx, need_shamela=not ctx.evidence_strong)
         if live is not None and live.imported:
             t0 = time.perf_counter()
             retrieval_resp = self._retrieve(ctx)
@@ -447,10 +454,12 @@ class GroundedAnswerService:
         }
         resp = self._retrieval.search(ctx.standalone, **kwargs)
         queries, _ = self._search_terms(ctx)
-        if _strong_evidence(resp) or not queries:
+        ctx.evidence_strong = _strong_evidence(resp)
+        if ctx.evidence_strong or not queries:
             return resp
         arabic = self._retrieval.search(" ".join(queries[:2]), **kwargs)
-        if _strong_evidence(arabic):
+        if _strong_arabic_evidence(arabic, queries[:2]):
+            ctx.evidence_strong = True
             return arabic
         rank = {"sufficient": 2, "low_confidence": 1, "insufficient_evidence": 0}
         if _has_evidence(arabic) and rank[arabic.evidence_status] > rank[resp.evidence_status]:
@@ -948,6 +957,26 @@ def _strong_evidence(resp: HybridSearchResponse) -> bool:
     )
 
 
+# Arabic phrase vs Arabic kitab text scores higher than an Indonesian question does:
+# general "Kitab ash-Shiyam" openings reached 0.73 for مفطرات الصوم without answering it.
+STRONG_ARABIC_SEMANTIC_SIMILARITY = 0.80
+
+
+def _strong_arabic_evidence(resp: HybridSearchResponse, phrases: tuple[str, ...] | list[str]) -> bool:
+    """Arabic-phrase hits count as on topic only when a top passage contains a whole
+    phrase (not just one word of it, e.g. مبطلات in مبطلات الصلاة) or is very close in meaning."""
+    if not _has_evidence(resp):
+        return False
+    wanted = [normalize_arabic_search_text(p).strip() for p in phrases if p and p.strip()]
+    for item in resp.results[:3]:
+        if (item.semantic_similarity or 0.0) >= STRONG_ARABIC_SEMANTIC_SIMILARITY:
+            return True
+        text = normalize_arabic_search_text(item.original_arabic_text or "")
+        if any(phrase and phrase in text for phrase in wanted):
+            return True
+    return False
+
+
 class _AskContext:
     """Mutable per-request state shared across pipeline stages."""
 
@@ -988,4 +1017,5 @@ class _AskContext:
         self.cache_key: str = ""
         self.fingerprint: str = ""
         self.related_discussions: list[dict[str, Any]] = []
+        self.evidence_strong = False
         self.live_report: dict[str, Any] | None = None
