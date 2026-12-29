@@ -104,7 +104,7 @@ function CitationItem({ citation, index }: { citation: AnswerCitation; index: nu
         </button>
         <Link
           href={referenceHref}
-          className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-90"
         >
           Lihat halaman kitab
           <span aria-hidden="true">&rarr;</span>
@@ -213,13 +213,13 @@ function FeedbackBar({ turnId }: { turnId: string }) {
           <textarea
             id={`${reportId}-isi`}
             rows={3}
-            className="w-full rounded-lg border border-[var(--surface-border)] bg-white px-3 py-2 text-base"
+            className="w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2 text-base"
             placeholder="Misalnya: halaman kitabnya salah, terjemahannya kurang tepat…"
           />
           <button
             type="button"
             onClick={() => setReportOpen(false)}
-            className="min-h-10 rounded-lg border border-[var(--surface-border)] bg-white px-3 py-2 text-sm font-medium"
+            className="min-h-10 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2 text-sm font-medium"
           >
             Tutup
           </button>
@@ -275,7 +275,7 @@ export function AnswerCard({ response, turnNumber }: AnswerCardProps) {
         <div
           role="note"
           data-testid="general-explanation-notice"
-          className="rounded-xl border border-sky-300 bg-white p-3 text-sm leading-relaxed text-sky-950"
+          className="rounded-xl border border-sky-300 bg-[var(--surface-card)] p-3 text-sm leading-relaxed text-sky-950"
         >
           <p className="font-semibold">Ini penjelasan umum dari AI.</p>
           <p className="mt-1">

@@ -483,7 +483,7 @@ def test_api_contract_and_cron_secret(client, admin_headers, monkeypatch):
 
         r = client.post("/api/v1/admin/acquisition/run", json={"max_jobs": 5}, headers=admin_headers)
         assert r.status_code == 200, r.text
-        assert set(r.json()) == {"processed", "succeeded", "failed", "skipped", "stopped_reason", "duration_ms"}
+        assert set(r.json()) == {"processed", "succeeded", "failed", "skipped", "stopped_reason", "more_work", "duration_ms"}
         assert client.post("/api/v1/admin/acquisition/run", json={"max_jobs": 101}, headers=admin_headers).status_code == 422
 
         books = client.get("/api/v1/admin/acquisition/books?license_status=pending", headers=admin_headers).json()

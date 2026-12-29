@@ -9,10 +9,10 @@ const BASE_BUTTON =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-50";
 
 export const buttonClass = {
-  primary: `${BASE_BUTTON} bg-[var(--accent-primary)] text-white hover:opacity-90`,
+  primary: `${BASE_BUTTON} bg-[var(--accent-primary)] text-[var(--on-accent)] hover:opacity-90`,
   secondary: `${BASE_BUTTON} border-2 border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]`,
-  danger: `${BASE_BUTTON} bg-red-700 text-white hover:bg-red-800`,
-  warning: `${BASE_BUTTON} bg-amber-600 text-white hover:bg-amber-700`,
+  danger: `${BASE_BUTTON} bg-red-700 text-white hover:opacity-90`,
+  warning: `${BASE_BUTTON} bg-amber-700 text-white hover:opacity-90`,
   link: "inline-flex min-h-12 items-center text-base font-semibold text-[var(--accent-primary)] underline underline-offset-4",
 } as const;
 

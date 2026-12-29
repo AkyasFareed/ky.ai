@@ -42,7 +42,7 @@ export function DigitalTextPanel({
           onClick={() => setShowTranslation((prev) => !prev)}
           className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
             showTranslation
-              ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+              ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--on-accent)]"
               : "border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--ink-primary)]"
           }`}
         >

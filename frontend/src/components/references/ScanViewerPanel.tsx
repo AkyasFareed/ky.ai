@@ -71,7 +71,7 @@ export function ScanViewerPanel({
             type="button"
             onClick={() => setZoom((z) => Math.max(MIN_ZOOM, Number((z - ZOOM_STEP).toFixed(2))))}
             disabled={zoom <= MIN_ZOOM}
-            className="rounded border border-[var(--surface-border)] bg-white px-2 py-1 text-xs font-medium text-[var(--ink-primary)] disabled:opacity-40"
+            className="rounded border border-[var(--surface-border)] bg-[var(--surface-card)] px-2 py-1 text-xs font-medium text-[var(--ink-primary)] disabled:opacity-40"
             aria-label="Perkecil"
           >
             −
@@ -83,7 +83,7 @@ export function ScanViewerPanel({
             type="button"
             onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Number((z + ZOOM_STEP).toFixed(2))))}
             disabled={zoom >= MAX_ZOOM}
-            className="rounded border border-[var(--surface-border)] bg-white px-2 py-1 text-xs font-medium text-[var(--ink-primary)] disabled:opacity-40"
+            className="rounded border border-[var(--surface-border)] bg-[var(--surface-card)] px-2 py-1 text-xs font-medium text-[var(--ink-primary)] disabled:opacity-40"
             aria-label="Perbesar"
           >
             +
@@ -91,7 +91,7 @@ export function ScanViewerPanel({
           <button
             type="button"
             onClick={handleResetView}
-            className="rounded border border-[var(--surface-border)] bg-white px-2 py-1 text-xs text-[var(--ink-secondary)]"
+            className="rounded border border-[var(--surface-border)] bg-[var(--surface-card)] px-2 py-1 text-xs text-[var(--ink-secondary)]"
           >
             Ukuran awal
           </button>
@@ -132,7 +132,7 @@ export function ScanViewerPanel({
             </p>
           </div>
         ) : (
-          <div className="mx-auto max-w-xl overflow-hidden rounded-lg border border-[var(--surface-border)] bg-white shadow-xs">
+          <div className="mx-auto max-w-xl overflow-hidden rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-xs">
             {/* Synchronized transform container so overlays scale & pan identically with the scan */}
             <div
               data-testid="scan-transform-canvas"
@@ -210,7 +210,7 @@ export function ScanViewerPanel({
               type="button"
               onClick={() => handlePageChange(activePageIndex - 1)}
               disabled={activePageIndex <= 0}
-              className="rounded border border-[var(--surface-border)] bg-white px-2.5 py-1 font-medium text-[var(--ink-primary)] disabled:opacity-40"
+              className="rounded border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1 font-medium text-[var(--ink-primary)] disabled:opacity-40"
             >
               Halaman sebelumnya
             </button>
@@ -221,7 +221,7 @@ export function ScanViewerPanel({
               type="button"
               onClick={() => handlePageChange(activePageIndex + 1)}
               disabled={activePageIndex >= pages.length - 1}
-              className="rounded border border-[var(--surface-border)] bg-white px-2.5 py-1 font-medium text-[var(--ink-primary)] disabled:opacity-40"
+              className="rounded border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1 font-medium text-[var(--ink-primary)] disabled:opacity-40"
             >
               Halaman berikutnya
             </button>

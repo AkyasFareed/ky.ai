@@ -241,7 +241,7 @@ export function AskPanel({
                       onClick={() => void sendQuestion(example)}
                       dir={arabic ? "rtl" : undefined}
                       lang={arabic ? "ar" : undefined}
-                      className={`min-h-10 rounded-full border border-[var(--accent-primary)]/40 bg-white px-3.5 py-2 text-left text-[var(--accent-primary)] hover:bg-[var(--accent-subtle)] ${
+                      className={`min-h-10 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--surface-card)] px-3.5 py-2 text-left text-[var(--accent-primary)] hover:bg-[var(--accent-subtle)] ${
                         arabic ? "font-arabic text-[22px] leading-snug" : "text-sm font-medium"
                       }`}
                     >
@@ -263,7 +263,7 @@ export function AskPanel({
                   data-testid="user-message"
                   dir={arabic ? "rtl" : undefined}
                   lang={arabic ? "ar" : undefined}
-                  className={`max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[var(--accent-primary)] px-4 py-2.5 text-white ${
+                  className={`max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-sm bg-[var(--accent-primary)] px-4 py-2.5 text-[var(--on-accent)] ${
                     arabic ? "font-arabic arabic-text text-right" : "text-base"
                   }`}
                 >
@@ -294,7 +294,7 @@ export function AskPanel({
             <button
               type="button"
               onClick={() => void sendQuestion(failed.question, { retry: lastUserIsPending })}
-              className="mt-3 min-h-10 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-900 hover:bg-red-100"
+              className="mt-3 min-h-10 rounded-lg border border-red-300 bg-[var(--surface-card)] px-4 py-2 text-sm font-semibold text-red-900 hover:bg-red-100"
             >
               Coba lagi
             </button>
@@ -324,14 +324,14 @@ export function AskPanel({
             lang={isInputRtl ? "ar" : undefined}
             aria-describedby="ask-input-hint"
             placeholder={messages.length > 0 ? "Tulis pertanyaan lanjutan…" : "Tulis pertanyaan Anda…"}
-            className={`max-h-48 min-h-12 w-full flex-1 resize-y rounded-xl border border-[var(--surface-border)] bg-white px-3.5 py-2.5 text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 ${
+            className={`max-h-48 min-h-12 w-full flex-1 resize-y rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-2.5 text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]/70 focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/20 ${
               isInputRtl ? "font-arabic text-right text-[22px]" : "text-base"
             }`}
           />
           <button
             type="submit"
             disabled={loading || question.trim().length === 0}
-            className="min-h-12 shrink-0 rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-base font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-12 shrink-0 rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Tanya
           </button>
