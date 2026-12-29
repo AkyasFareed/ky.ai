@@ -198,8 +198,19 @@ class GroundedAnswerService:
         inner_llm: StructuredLLMProvider = llm or GeminiClient(self._settings, self._cfg)
         self._llm = TrackedLLM(inner_llm, self._tracker)
 
-        self.answer_model = self._settings.GEMINI_ANSWER_MODEL.strip()
-        self.general_model = (self._cfg.GEMINI_GENERAL_MODEL or self.answer_model).strip()
+        core_answer_model = self._settings.GEMINI_ANSWER_MODEL.strip()
+        self.answer_model = (self._cfg.GEMINI_GROUNDED_MODEL or core_answer_model).strip()
+        self.general_model = (self._cfg.GEMINI_GENERAL_MODEL or core_answer_model).strip()
+        # One reported fallback attempt on the other Gemini model (never another provider).
+        if core_answer_model != self.answer_model:
+            self.fallback_model: str | None = core_answer_model
+            self._fallback_thinking = self._cfg.GEMINI_ANSWER_THINKING_LEVEL
+        elif self.general_model != self.answer_model:
+            self.fallback_model = self.general_model
+            self._fallback_thinking = None
+        else:
+            self.fallback_model = None
+            self._fallback_thinking = None
         self.classifier_model = self._cfg.GEMINI_CLASSIFIER_MODEL.strip()
 
         base_embedder = embedding_provider or GeminiEmbeddingProvider(self._settings)
@@ -223,7 +234,11 @@ class GroundedAnswerService:
                 self._llm,
                 model=self.answer_model,
                 timeout_sec=min(self._settings.GEMINI_ANSWER_TIMEOUT_SEC, self._cfg.GEMINI_GROUNDED_ATTEMPT_TIMEOUT_SEC),
-                thinking_level=self._cfg.GEMINI_ANSWER_THINKING_LEVEL,
+                thinking_level=(
+                    self._cfg.GEMINI_GROUNDED_THINKING_LEVEL
+                    if self._cfg.GEMINI_GROUNDED_MODEL
+                    else self._cfg.GEMINI_ANSWER_THINKING_LEVEL
+                ),
             )
         )
         self._deadline: float | None = None
@@ -681,7 +696,7 @@ class GroundedAnswerService:
         t_gen = time.perf_counter()
         primary = self._answer_provider
         is_llm = isinstance(primary, LLMGroundedAnswerProvider)
-        fallback_model = self.general_model if self.general_model != self.answer_model else None
+        fallback_model = self.fallback_model
         if is_llm and fallback_model and self._deadline is not None:
             # Keep a slice of the request for one fallback attempt on the faster model.
             primary.deadline = self._deadline - _FALLBACK_RESERVE_SEC
@@ -704,7 +719,7 @@ class GroundedAnswerService:
                     self._llm,
                     model=fallback_model,
                     timeout_sec=max(5.0, remaining - 2.0),
-                    thinking_level=None,
+                    thinking_level=self._fallback_thinking,
                 )
                 fallback.deadline = self._deadline
                 generated = fallback.generate_answer(
