@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import claim_cold_start, cold_start_sec_ctx
 from app.api.router import api_v1_router
 from app.api.v1.health import router as health_router
 from app.core.config import Settings, get_settings
@@ -63,11 +64,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def request_id_middleware(request: Request, call_next) -> Response:
         req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         token = request_id_ctx.set(req_id)
+        cold_token = cold_start_sec_ctx.set(claim_cold_start())
         try:
             response = await call_next(request)
             response.headers["X-Request-ID"] = req_id
             return response
         finally:
+            cold_start_sec_ctx.reset(cold_token)
             request_id_ctx.reset(token)
 
     register_exception_handlers(application)

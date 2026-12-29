@@ -165,3 +165,28 @@ def test_arabic_phrase_evidence_needs_whole_phrase_or_close_meaning():
     assert _strong_arabic_evidence(resp(item("فصل في مبطلات الصلاة", 0.69)), phrases) is False
     assert _strong_arabic_evidence(resp(item("فصل في مُبْطِلَاتِ الصَّوْمِ وهي", 0.60)), phrases) is True
     assert _strong_arabic_evidence(resp(item("نص آخر", 0.83)), phrases) is True
+
+
+def test_cold_start_is_charged_to_the_first_request_only(monkeypatch):
+    import app as app_pkg
+
+    monkeypatch.setattr(app_pkg, "_cold_start_claimed", False)
+    first = app_pkg.claim_cold_start()
+    assert first > 0
+    assert app_pkg.claim_cold_start() == 0.0
+    assert app_pkg.claim_cold_start() == 0.0
+
+
+def test_acquire_for_question_skips_pages_already_stored(db):  # noqa: F811
+    fake = FakeShamela(two_books())
+    svc = AcquisitionService(db, settings=pd_settings(), connectors={"shamela": fake},
+                             embedding_provider=FakeEmbeddings())
+    first = asyncio.run(svc.acquire_for_question(["فروض الوضوء"], max_pages=2))
+    assert first["imported"] == 2
+    second = asyncio.run(svc.acquire_for_question(["فروض الوضوء"], max_pages=2))
+    # The two stored pages are not fetched again; the next new pages are taken instead.
+    assert second["already_stored"] >= 2
+    assert second["reason"] in {"ok", "already_in_corpus"}
+    if second["reason"] == "ok":
+        assert second["imported"] >= 1
+    assert public_count(db) == first["imported"] + second["imported"]
