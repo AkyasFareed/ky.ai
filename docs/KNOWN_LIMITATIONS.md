@@ -1,5 +1,12 @@
 # Known Limitations & Open Risks — Ky.ai
 
+## 2026-12-29 — Pencarian langsung
+
+- Pertanyaan pada topik yang belum ada di korpus butuh 25–47 detik (pencarian Syamilah + penyusunan jawaban). Batas Vercel 60 detik; jika Gemini atau Syamilah sedang sibuk, Ky.ai berterus terang tidak menjawab dan pertanyaan berikutnya mencoba lagi.
+- Peringatan "perkara sensitif" muncul untuk seluruh jawaban bila salah satu halaman yang dikutip menyebut perkara berat (mis. talak) di bagian mana pun halamannya. Ini sengaja konservatif, tetapi bisa terasa berlebihan pada soal ringan.
+- Hasil PISS-KTB disaring berdasarkan judul/label; pencarian Blogger tidak sempurna, jadi kadang ada tautan yang kurang tepat atau tidak ada tautan sama sekali.
+
+
 ## Pembaruan 2026-12-27 (fitur otonom & Fase 1)
 
 1. **Korpus otomatis belum diperiksa ulama.** Semua kutipan hasil akuisisi berlabel `auto_checked` ("dicek otomatis, belum diperiksa ulama"). Jalur untuk menaikkan kutipan auto_checked menjadi `scholar_reviewed` lewat review manusia belum dibuat (rencana Fase 3).

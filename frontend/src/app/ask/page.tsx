@@ -20,19 +20,12 @@ export default async function AskPage({ searchParams }: AskPageProps) {
   const initialQuestion = rawQ ? rawQ.slice(0, 1500) : undefined;
 
   return (
-    <div className="space-y-4">
-      <section className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-3xl">
-          Tanya Ky.ai
-        </h1>
-        <p className="text-base leading-relaxed text-[var(--ink-secondary)]">
-          Ky.ai mengutip kitab, bukan berfatwa.{" "}
-          <Link href="/tentang" className="font-medium text-[var(--accent-primary)] underline underline-offset-2">
-            Bagaimana Ky.ai bekerja?
-          </Link>
-        </p>
-      </section>
-
+    <div>
+      <h1 className="sr-only">Tanya Ky.ai</h1>
+      <p className="sr-only">
+        Ky.ai mengutip kitab, bukan berfatwa.{" "}
+        <Link href="/tentang">Bagaimana Ky.ai bekerja?</Link>
+      </p>
       <AskPanel initialQuestion={initialQuestion} />
     </div>
   );

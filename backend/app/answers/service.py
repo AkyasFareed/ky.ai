@@ -35,6 +35,7 @@ from app.answers.gemini_client import (
 )
 from app.answers.guards import check_general_context, check_general_explanation
 from app.answers.labels import evidence_label, evidence_level_for_citations
+from app.answers.live_sources import DefaultLiveLookup, LiveLookup, LiveLookupResult
 from app.answers.policy import (
     assess_high_stakes,
     build_grounded_prompt,
@@ -76,12 +77,18 @@ from app.schemas.answers import (
     AnswerAskResponse,
     AnswerCitationRead,
     EvidenceLabelRead,
+    LiveLookupRead,
     ModelInfoRead,
+    RelatedDiscussionRead,
 )
 
 logger = logging.getLogger(__name__)
 
-CACHE_SCHEMA_VERSION = "answers-v2"
+CACHE_SCHEMA_VERSION = "answers-v3"
+
+# One fallback attempt on the lighter Gemini model when the answer model is overloaded.
+_FALLBACK_RESERVE_SEC = 14.0
+_FALLBACK_MIN_SEC = 8.0
 
 _ABSTAIN_NO_EVIDENCE_ID = (
     "Tidak ditemukan rujukan yang cukup dari sumber terverifikasi dan berlisensi "
@@ -180,6 +187,7 @@ class GroundedAnswerService:
         settings: Settings | None = None,
         llm_settings: LLMSettings | None = None,
         usage_tracker: UsageTracker | None = None,
+        live_lookup: LiveLookup | None = None,
     ) -> None:
         self._db = db
         self._settings = settings or get_settings()
@@ -193,6 +201,13 @@ class GroundedAnswerService:
         self.classifier_model = self._cfg.GEMINI_CLASSIFIER_MODEL.strip()
 
         base_embedder = embedding_provider or GeminiEmbeddingProvider(self._settings)
+        if live_lookup is not None:
+            self._live: LiveLookup | None = live_lookup
+        elif self._cfg.LLM_LIVE_LOOKUP_ENABLED and self._settings.SHAMELA_MCP_ENABLED:
+            self._live = DefaultLiveLookup(db, embedding_provider=base_embedder)
+        else:
+            self._live = None
+        self._skip_cache_store = False
         self.embedder = CachingQueryEmbeddingProvider(
             base_embedder,
             db,
@@ -205,7 +220,7 @@ class GroundedAnswerService:
             LLMGroundedAnswerProvider(
                 self._llm,
                 model=self.answer_model,
-                timeout_sec=self._settings.GEMINI_ANSWER_TIMEOUT_SEC,
+                timeout_sec=min(self._settings.GEMINI_ANSWER_TIMEOUT_SEC, self._cfg.GEMINI_GROUNDED_ATTEMPT_TIMEOUT_SEC),
                 thinking_level=self._cfg.GEMINI_ANSWER_THINKING_LEVEL,
             )
         )
@@ -247,6 +262,7 @@ class GroundedAnswerService:
                     self._cfg.LLM_GENERAL_EXPLANATION_ENABLED,
                     self._cfg.LLM_RULING_GENERAL_CONTEXT_ENABLED,
                     self._cfg.LLM_USE_MODEL_CLASSIFIER,
+                    "live:1" if self._live is not None else "live:0",
                 ],
                 "corpus": fingerprint,
             }
@@ -348,18 +364,20 @@ class GroundedAnswerService:
 
         # 5. Retrieval-first
         t0 = time.perf_counter()
-        retrieval_resp = self._retrieval.search(
-            standalone,
-            madhhab=payload.madhhab,
-            include_all_madhhabs=payload.include_all_madhhabs,
-            limit=payload.max_sources,
-            use_semantic=payload.use_semantic and not budget_exhausted,
-        )
+        retrieval_resp = self._retrieve(ctx)
         timings["retrieval_ms"] = round((time.perf_counter() - t0) * 1000, 2)
         ctx.retrieval = retrieval_resp
-        has_evidence = bool(retrieval_resp.results) and (
-            retrieval_resp.evidence_status != "insufficient_evidence"
-        )
+        has_evidence = _has_evidence(retrieval_resp)
+
+        # 5b. Live lookup: search Shamela now when the corpus has nothing (pages still go
+        # through licence + integrity checks), and find related PISS-KTB discussions.
+        live = self._live_lookup(ctx, need_shamela=not _strong_evidence(retrieval_resp))
+        if live is not None and live.imported:
+            t0 = time.perf_counter()
+            retrieval_resp = self._retrieve(ctx)
+            timings["retrieval_after_live_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+            ctx.retrieval = retrieval_resp
+            has_evidence = _has_evidence(retrieval_resp)
 
         # 6. Mode B: evidence-grounded
         if has_evidence:
@@ -417,6 +435,84 @@ class GroundedAnswerService:
         return resp
 
     # ------------------------------------------------------------------
+    def _retrieve(self, ctx: "_AskContext") -> HybridSearchResponse:
+        """Search with the user's wording; if that finds nothing, retry with the Arabic
+        fiqh phrases (Indonesian questions match Arabic kitab text poorly)."""
+        p = ctx.payload
+        kwargs = {
+            "madhhab": p.madhhab,
+            "include_all_madhhabs": p.include_all_madhhabs,
+            "limit": p.max_sources,
+            "use_semantic": p.use_semantic and not ctx.budget_exhausted,
+        }
+        resp = self._retrieval.search(ctx.standalone, **kwargs)
+        queries, _ = self._search_terms(ctx)
+        if _strong_evidence(resp) or not queries:
+            return resp
+        arabic = self._retrieval.search(" ".join(queries[:2]), **kwargs)
+        if _strong_evidence(arabic):
+            return arabic
+        rank = {"sufficient": 2, "low_confidence": 1, "insufficient_evidence": 0}
+        if _has_evidence(arabic) and rank[arabic.evidence_status] > rank[resp.evidence_status]:
+            return arabic
+        return resp
+
+    def _search_terms(self, ctx: "_AskContext") -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Arabic Shamela phrases + Indonesian keywords; topic seeds when the model gave none."""
+        queries, keywords = ctx.cls.search_queries_ar, ctx.cls.search_keywords_id
+        if queries and keywords:
+            return queries, keywords
+        from app.acquisition.subjects import SUBJECT_SEEDS
+
+        text = ctx.standalone.lower()
+        seed_q: list[str] = []
+        seed_k: list[str] = []
+        for seed in SUBJECT_SEEDS:
+            hits = [k for k in seed.keywords_id if k and re.search(rf"\b{re.escape(k.lower())}\b", text)]
+            if hits:
+                seed_q.extend(seed.keywords_ar[:2])
+                seed_k.append(hits[0])
+        return (queries or tuple(dict.fromkeys(seed_q))[:3], keywords or tuple(dict.fromkeys(seed_k))[:3])
+
+    def _live_lookup(self, ctx: "_AskContext", *, need_shamela: bool) -> LiveLookupResult | None:
+        if self._live is None or ctx.cls.question_type == "out_of_scope":
+            return None
+        remaining = (self._deadline - time.monotonic()) if self._deadline else 999.0
+        search_shamela = (
+            need_shamela
+            and not ctx.budget_exhausted
+            and remaining >= self._cfg.LLM_LIVE_MIN_REMAINING_SEC
+        )
+        search_piss = self._cfg.LLM_LIVE_PISS_KTB_ENABLED
+        queries, keywords = self._search_terms(ctx)
+        if not queries:
+            search_shamela = False
+        if not (search_shamela or (search_piss and keywords)):
+            return None
+        # Leave room for embedding grace (~7 s) and the grounded answer afterwards.
+        budget = min(self._cfg.LLM_LIVE_TIME_BUDGET_SEC, max(2.0, remaining - 28.0))
+        result = self._live.run(
+            queries_ar=queries,
+            keywords_id=keywords,
+            search_shamela=search_shamela,
+            search_piss_ktb=search_piss,
+            time_budget_sec=budget,
+            max_pages=self._cfg.LLM_LIVE_MAX_PAGES,
+        )
+        ctx.timings["live_lookup_ms"] = result.duration_ms
+        ctx.related_discussions = result.discussions
+        ctx.live_report = {
+            "shamela_searched": bool(result.shamela.get("attempted")),
+            "shamela_pages_found": int(result.shamela.get("found") or 0),
+            "shamela_pages_added": result.imported,
+            "shamela_status": str(result.shamela.get("reason") or "skipped"),
+            "piss_ktb_status": result.piss_ktb_reason or ("ok" if result.discussions else "none"),
+        }
+        if result.shamela.get("reason") in {"quota", "time_budget", "error", "paused", "connector_unavailable", "source_busy"}:
+            # A transient miss: do not cache an abstention that a later retry could fix.
+            self._skip_cache_store = True
+        return result
+
     def _llm_request(
         self, template: PromptTemplate, *, purpose: str, model: str, user_prompt: str,
         temperature: float, timeout: float, thinking: str | None,
@@ -574,11 +670,39 @@ class GroundedAnswerService:
             language_preference=lang_pref,
         )
         t_gen = time.perf_counter()
+        primary = self._answer_provider
+        is_llm = isinstance(primary, LLMGroundedAnswerProvider)
+        fallback_model = self.general_model if self.general_model != self.answer_model else None
+        if is_llm and fallback_model and self._deadline is not None:
+            # Keep a slice of the request for one fallback attempt on the faster model.
+            primary.deadline = self._deadline - _FALLBACK_RESERVE_SEC
+        used_model = self.answer_model
         try:
-            generated = self._answer_provider.generate_answer(
-                system_instruction=system_instruction,
-                user_prompt=user_prompt,
-            )
+            try:
+                generated = primary.generate_answer(
+                    system_instruction=system_instruction,
+                    user_prompt=user_prompt,
+                )
+            except AnswerBudgetExceededError:
+                raise
+            except AnswerGenerationError:
+                remaining = (self._deadline - time.monotonic()) if self._deadline else 0.0
+                if not (is_llm and fallback_model and remaining >= _FALLBACK_MIN_SEC):
+                    raise
+                # Same provider (Gemini), lighter model; recorded in model_info.answer_model.
+                logger.warning("Grounded answer on %s failed; retrying on %s", self.answer_model, fallback_model)
+                fallback = LLMGroundedAnswerProvider(
+                    self._llm,
+                    model=fallback_model,
+                    timeout_sec=max(5.0, remaining - 2.0),
+                    thinking_level=None,
+                )
+                fallback.deadline = self._deadline
+                generated = fallback.generate_answer(
+                    system_instruction=system_instruction,
+                    user_prompt=user_prompt,
+                )
+                used_model = fallback_model
         except AnswerGenerationError as exc:
             ctx.timings["generation_ms"] = round((time.perf_counter() - t_gen) * 1000, 2)
             ctx.timings["verification_ms"] = 0.0
@@ -642,7 +766,7 @@ class GroundedAnswerService:
             coverage=verification.citation_coverage,
             evidence_level=evidence_level_for_citations(citations),
             prompt_version=grounded_prompt_ref(),
-            model=self.answer_model,
+            model=used_model,
         )
         self._store(ctx.cache_key, resp, ctx.fingerprint)
         return resp
@@ -759,10 +883,12 @@ class GroundedAnswerService:
                 classification_source=ctx.cls.source,
             ),
             citations_by_madhhab=_group_by_madhhab(cites),
+            related_discussions=[RelatedDiscussionRead(**d) for d in ctx.related_discussions],
+            live_lookup=LiveLookupRead(**ctx.live_report) if ctx.live_report else None,
         )
 
     def _store(self, key: str, resp: AnswerAskResponse, fingerprint: str) -> None:
-        if not self._cache.enabled:
+        if not self._cache.enabled or self._skip_cache_store:
             return
         data = resp.model_dump(mode="json", exclude={"stage_timings_ms"})
         self._cache.put(
@@ -801,6 +927,25 @@ class GroundedAnswerService:
             latency_ms=timings["total_ms"],
         )
         return AnswerAskResponse.model_validate(cached)
+
+
+def _has_evidence(resp: HybridSearchResponse) -> bool:
+    return bool(resp.results) and resp.evidence_status != "insufficient_evidence"
+
+
+# Measured on Gemini Embedding 2 (2026-12-29): on-topic pages match lexically and/or score
+# >= ~0.7 semantically; off-topic pages from the same madhhab sit at ~0.55-0.62.
+STRONG_SEMANTIC_SIMILARITY = 0.68
+
+
+def _strong_evidence(resp: HybridSearchResponse) -> bool:
+    """True when at least one top hit is clearly on topic (not just same-genre text)."""
+    if not _has_evidence(resp):
+        return False
+    return any(
+        item.lexical_rank is not None or (item.semantic_similarity or 0.0) >= STRONG_SEMANTIC_SIMILARITY
+        for item in resp.results[:3]
+    )
 
 
 class _AskContext:
@@ -842,3 +987,5 @@ class _AskContext:
         self.guard_violations: tuple[str, ...] = ()
         self.cache_key: str = ""
         self.fingerprint: str = ""
+        self.related_discussions: list[dict[str, Any]] = []
+        self.live_report: dict[str, Any] | None = None

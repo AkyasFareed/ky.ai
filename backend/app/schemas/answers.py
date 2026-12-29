@@ -100,6 +100,31 @@ class ModelInfoRead(BaseModel):
     classification_source: Literal["model", "keyword"] | None = None
 
 
+class RelatedDiscussionRead(BaseModel):
+    """Pointer to a related external discussion (e.g. PISS-KTB bahtsul masail Q&A).
+
+    Pointer only: title, link and the names of kitab it cites. The discussion text is
+    not stored, quoted or summarised; readers open the original site.
+    """
+
+    source: Literal["piss_ktb"] = "piss_ktb"
+    title: str
+    url: str
+    published_at: str | None = None
+    labels: list[str] = Field(default_factory=list)
+    cited_kitab: list[str] = Field(default_factory=list)
+
+
+class LiveLookupRead(BaseModel):
+    """What the question-time source lookup did (transparency for users and reviewers)."""
+
+    shamela_searched: bool = False
+    shamela_pages_found: int = 0
+    shamela_pages_added: int = 0
+    shamela_status: str = "skipped"
+    piss_ktb_status: str = "none"
+
+
 class AnswerAskResponse(BaseModel):
     """Grounded AI answer response with citation integrity, ikhtilaf, and safety metadata."""
 
@@ -128,3 +153,5 @@ class AnswerAskResponse(BaseModel):
     standalone_question: str | None = None
     model_info: ModelInfoRead | None = None
     citations_by_madhhab: dict[str, list[uuid.UUID]] = Field(default_factory=dict)
+    related_discussions: list[RelatedDiscussionRead] = Field(default_factory=list)
+    live_lookup: LiveLookupRead | None = None

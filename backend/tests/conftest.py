@@ -7,6 +7,8 @@ from collections.abc import Generator
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("LOG_FORMAT", "text")
+# Tests never call Shamela MCP or PISS-KTB over the network from the answer pipeline.
+os.environ.setdefault("LLM_LIVE_LOOKUP_ENABLED", "false")
 
 import pytest
 from fastapi.testclient import TestClient

@@ -686,3 +686,27 @@ def test_auto_checked_and_high_risk_citations_are_labelled_and_escalated(
     assert body["evidence_label"]["level"] == "kitab_cek_otomatis"
     assert body["requires_scholar_escalation"] is True
     assert body["escalation_notice"]
+
+
+def test_grounded_answer_falls_back_to_lighter_gemini_model(client, wire, test_engine) -> None:
+    """When the answer model is overloaded, one retry on the lighter Gemini model is made
+    and the model actually used is reported (no silent switch, no other provider)."""
+    with create_session_factory(test_engine)() as session:
+        p_shafii, _h, _t = _seed_answer_synthetic_corpus(session)
+
+    def grounded(request: LLMRequest):
+        if request.model != "fake-general":
+            return LLMUnavailableError("SYNTHETIC overload")
+        return {
+            "answer_indonesian": "SYNTHETIC: syarat wudhu mencakup Islam dan tamyiz.",
+            "claims": [{"statement": "Syarat wudhu Islam dan tamyiz.",
+                        "cited_passage_ids": [str(p_shafii.id)], "madhhab": "shafii"}],
+        }
+
+    llm = FakeLLM({"classify_question": _classify_as("ruling"), "grounded_answer": grounded})
+    wire(llm, LLM_ANSWER_CACHE_ENABLED=False)
+    body = _ask(client, "syarat wudhu")
+    assert body["answer_mode"] == "evidence_grounded"
+    assert body["model_info"]["answer_model"] == "fake-general"
+    models = [r.model for r in llm.requests if r.purpose == "grounded_answer"]
+    assert models[-1] == "fake-general" and len(set(models)) == 2

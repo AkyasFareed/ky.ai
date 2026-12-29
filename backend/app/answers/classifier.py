@@ -63,6 +63,32 @@ class Classification:
     source: Literal["model", "keyword"]
     high_stakes_categories: tuple[str, ...]
     wants_arabic: bool | None = None
+    # Search terms proposed by the model (used only to look up sources, never as evidence).
+    search_queries_ar: tuple[str, ...] = ()
+    search_keywords_id: tuple[str, ...] = ()
+
+
+_ARABIC_QUERY = re.compile(r"^[\u0600-\u06FF\s]{2,40}$")
+_ID_KEYWORD = re.compile(r"^[A-Za-z0-9'\- ]{2,40}$")
+_HARAKAT = re.compile(r"[\u064B-\u0652\u0670]")
+
+
+def _clean_terms(raw: object, *, arabic: bool) -> tuple[str, ...]:
+    if not isinstance(raw, list):
+        return ()
+    out: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        term = " ".join(item.split())
+        if arabic:
+            term = _HARAKAT.sub("", term)
+        pattern = _ARABIC_QUERY if arabic else _ID_KEYWORD
+        if pattern.fullmatch(term) and term not in out:
+            out.append(term)
+        if len(out) == 3:
+            break
+    return tuple(out)
 
 
 def has_strong_ruling_trigger(question: str) -> bool:
@@ -99,6 +125,8 @@ def classify_question(
 
     model_type: str | None = None
     wants_ar: bool | None = None
+    queries_ar: tuple[str, ...] = ()
+    keywords_id: tuple[str, ...] = ()
     if use_model and llm is not None:
         try:
             resp = llm.generate_json(
@@ -121,6 +149,8 @@ def classify_question(
                 model_type = str(raw)
             wa = resp.data.get("wants_arabic_answer")
             wants_ar = wa if isinstance(wa, bool) else None
+            queries_ar = _clean_terms(resp.data.get("search_queries_ar"), arabic=True)
+            keywords_id = _clean_terms(resp.data.get("search_keywords_id"), arabic=False)
         except LLMError as exc:
             logger.info("Classifier fell back to keywords: %s", exc.status)
 
@@ -139,4 +169,4 @@ def classify_question(
         final = "ruling"
     else:
         final = model_type  # type: ignore[assignment]
-    return Classification(final, is_unsafe, "model", cats, wants_ar)
+    return Classification(final, is_unsafe, "model", cats, wants_ar, queries_ar, keywords_id)
