@@ -60,6 +60,8 @@ _SPELLING = (
     (r"\b(shaum|shiyam)\b", "puasa"),
     (r"\b(dzakat)\b", "zakat"),
     (r"\b(nikkah)\b", "nikah"),
+    # Indonesian affixes on common fiqh verbs: membatalkan / pembatal / batalnya -> batal.
+    (r"\b(?:mem|pem|di|ter)?batal(?:kan|nya)?\b", "batal"),
 )
 
 
@@ -180,7 +182,17 @@ class DefaultLiveLookup:
             # The first keyword is the most specific; a later one only if it is still specific
             # (two or more words), so "shalat" alone never pulls in unrelated shalat posts.
             candidates = [k for i, k in enumerate(keywords_id[:3]) if i == 0 or len(k.split()) >= 2]
-            for keyword in candidates:
+            # Blogger matches exact words, so also try the root form ("membatalkan puasa"
+            # -> "batal puasa"), which is how many PISS-KTB titles are written.
+            for keyword in list(candidates):
+                root = _normalise(keyword)
+                if root != keyword.lower() and root not in candidates:
+                    candidates.append(root)
+            found: list[Any] = []
+            seen: set[str] = set()
+            for keyword in candidates[:4]:
+                if len(found) >= PISS_KTB_MAX_RESULTS:
+                    break
                 try:
                     page = await asyncio.wait_for(
                         client.search(keyword, max_results=10),
@@ -188,11 +200,13 @@ class DefaultLiveLookup:
                     )
                 except Exception as exc:  # noqa: BLE001
                     logger.info("PISS-KTB lookup failed: %s", exc)
-                    return [], "unavailable"
-                relevant = [post for post in page.posts if _is_on_topic(post, keyword)]
-                if relevant:
-                    return relevant, None
-            return [], None
+                    return found, (None if found else "unavailable")
+                for post in page.posts:
+                    url = getattr(post, "url", None)
+                    if url and url not in seen and _is_on_topic(post, keyword):
+                        seen.add(url)
+                        found.append(post)
+            return found, None
 
         shamela_report, (posts, piss_reason) = await asyncio.gather(shamela(), piss())
         out.shamela = shamela_report
