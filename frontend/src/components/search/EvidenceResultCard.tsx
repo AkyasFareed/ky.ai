@@ -235,7 +235,7 @@ export function EvidenceResultCard({ result, rank }: EvidenceResultCardProps) {
       <div className="mt-4 flex flex-wrap items-center justify-end border-t border-[var(--surface-border)] pt-3">
         <Link
           href={referenceHref}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-90"
         >
           Lihat halaman kitab
           <span aria-hidden="true">&rarr;</span>

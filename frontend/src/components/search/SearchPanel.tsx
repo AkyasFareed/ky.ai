@@ -114,7 +114,7 @@ export function SearchPanel({
               <button
                 type="submit"
                 disabled={loading || query.trim().length === 0}
-                className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-5 py-2.5 text-sm font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? "Mencari..." : "Cari"}
               </button>
@@ -193,7 +193,7 @@ export function SearchPanel({
           <button
             type="button"
             onClick={() => void executeSearch(query, madhhab, languagePreference)}
-            className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-900 transition-colors hover:bg-red-50"
+            className="mt-3 rounded-lg border border-red-300 bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-red-900 transition-colors hover:bg-red-50"
           >
             Coba lagi
           </button>
@@ -235,7 +235,7 @@ export function SearchPanel({
             <button
               type="button"
               onClick={handleBroadenToAllMadhhabs}
-              className="mt-4 rounded-lg border border-[var(--accent-primary)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-subtle)]"
+              className="mt-4 rounded-lg border border-[var(--accent-primary)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-subtle)]"
             >
               Cari di semua madzhab
             </button>

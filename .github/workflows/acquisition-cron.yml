@@ -1,13 +1,19 @@
-# Hourly bounded knowledge-acquisition run (Vercel Hobby only allows a daily cron).
-# Owner action: add repository secrets KYAI_BACKEND_URL (e.g. https://<backend>.vercel.app)
-# and ACQUISITION_CRON_SECRET (same value as the backend env var). Without them this
-# workflow exits successfully without doing anything.
+# Autonomous knowledge acquisition. Runs every 30 minutes; each trigger chains up to
+# 6 bounded runs (each <= ~50 s on Vercel) while the backend reports more_work=true,
+# so the corpus fills without anyone pressing "Jalankan sekarang".
+# Daily quotas, the emergency pause and licence rules are still enforced server-side.
+# Owner action: repository secrets KYAI_BACKEND_URL and ACQUISITION_CRON_SECRET
+# (same value as the backend env var). Without them this workflow fails loudly.
 name: acquisition-cron
 
 on:
   schedule:
-    - cron: "17 * * * *"
-  workflow_dispatch: {}
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      max_runs:
+        description: "Maximum chained runs for this trigger"
+        default: "6"
 
 permissions:
   contents: read
@@ -19,22 +25,35 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
-      - name: Trigger one bounded acquisition run
+      - name: Run acquisition until the queue is drained or a limit is hit
         env:
           KYAI_BACKEND_URL: ${{ secrets.KYAI_BACKEND_URL }}
           ACQUISITION_CRON_SECRET: ${{ secrets.ACQUISITION_CRON_SECRET }}
+          MAX_RUNS: ${{ github.event.inputs.max_runs || '6' }}
         run: |
           if [ -z "$KYAI_BACKEND_URL" ] || [ -z "$ACQUISITION_CRON_SECRET" ]; then
-            echo "Secrets KYAI_BACKEND_URL / ACQUISITION_CRON_SECRET not set; skipping."
-            exit 0
-          fi
-          status=$(curl -sS -o response.json -w "%{http_code}" --max-time 90 \
-            -H "Authorization: Bearer ${ACQUISITION_CRON_SECRET}" \
-            "${KYAI_BACKEND_URL%/}/api/v1/cron/acquisition")
-          echo "HTTP ${status}"
-          cat response.json || true
-          if [ "$status" -ge 500 ] && [ "$status" != "503" ]; then
+            echo "::error::Secrets KYAI_BACKEND_URL / ACQUISITION_CRON_SECRET belum diatur di GitHub."
             exit 1
           fi
+          for i in $(seq 1 "$MAX_RUNS"); do
+            status=$(curl -sS -o response.json -w "%{http_code}" --max-time 90 \
+              -H "Authorization: Bearer ${ACQUISITION_CRON_SECRET}" \
+              "${KYAI_BACKEND_URL%/}/api/v1/cron/acquisition" || echo "000")
+            echo "Run ${i}: HTTP ${status} $(cat response.json 2>/dev/null)"
+            if [ "$status" = "401" ]; then
+              echo "::error::Token cron ditolak: ACQUISITION_CRON_SECRET di GitHub berbeda dengan di Vercel."
+              exit 1
+            fi
+            if [ "$status" != "200" ]; then
+              echo "::warning::Backend menjawab HTTP ${status}; dicoba lagi pada jadwal berikutnya."
+              exit 0
+            fi
+            more=$(python3 -c "import json;print(json.load(open('response.json')).get('more_work', False))")
+            if [ "$more" != "True" ]; then
+              echo "Selesai untuk sekarang: $(python3 -c "import json;print(json.load(open('response.json'))['stopped_reason'])")"
+              exit 0
+            fi
+            sleep 3
+          done

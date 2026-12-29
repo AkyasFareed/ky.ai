@@ -84,7 +84,7 @@ describe("Sprint 1 Frontend Rendering", () => {
     render(<HomePage />);
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Ky.ai — Tanya Fiqih dari Kitab/ }),
+      screen.getByRole("heading", { level: 1, name: /Mau tanya apa hari ini/ }),
     ).toBeInTheDocument();
     const input = screen.getByLabelText("Tulis pertanyaan Anda");
     expect(input).toHaveAttribute("name", "q");

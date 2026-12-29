@@ -14,7 +14,7 @@
    - `JWT_SECRET_KEY` (acak ≥ 32 karakter) dan `JWT_ALGORITHMS=HS256` → mengaktifkan login reviewer email + kata sandi.
    - `ACQUISITION_CRON_SECRET` (acak) dan `CRON_SECRET` dengan nilai **sama** (dipakai Vercel Cron harian).
    - Opsional: harga per 1 juta token Gemini (lihat `docs/GEMINI_INTEGRATION_REPORT.md`) agar biaya tampil di dasbor; tanpa ini biaya tampil "belum diatur".
-5. GitHub → Settings → Secrets: `KYAI_BACKEND_URL` dan `ACQUISITION_CRON_SECRET` → workflow `.github/workflows/acquisition-cron.yml` menjalankan pengambilan tiap jam (Vercel Hobby hanya mengizinkan cron harian).
+5. GitHub → Settings → Secrets: `KYAI_BACKEND_URL` (**sudah diatur** 2026-12-29) dan `ACQUISITION_CRON_SECRET` (nilai sama dengan di Vercel; isi dengan `gh secret set ACQUISITION_CRON_SECRET --repo AkyasFareed/ky.ai` lalu tempel nilainya). Workflow `.github/workflows/acquisition-cron.yml` lalu berjalan tiap 30 menit dan menyambung hingga 6 putaran selama antrean belum habis, jadi tombol "Jalankan sekarang" tidak perlu ditekan berulang. Selama secret ini belum ada, workflow sengaja gagal (merah) supaya terlihat.
 6. Buat akun admin pertama: `cd backend && .venv/bin/python -m app.scripts.create_reviewer --email <email> --name "<nama>" --role admin` (kata sandi diminta interaktif). Akun lain (kurator, kyai/ustadz) dibuat dari halaman `/admin/reviewers`.
 7. Deploy frontend & backend (Vercel), lalu buka `/admin` → tekan **Jalankan sekarang** sekali untuk memastikan pengambilan otomatis berjalan.
 

@@ -43,6 +43,16 @@ import {
 } from "./ui";
 import { useAdminResource, type AdminResource } from "./useAdminResource";
 
+const MAX_MANUAL_ROUNDS = 5;
+
+const STOP_REASON_LABELS: Record<string, string> = {
+  done: "antrean sudah habis untuk saat ini",
+  quota: "kuota harian sudah terpakai (lanjut besok otomatis)",
+  paused: "pengambilan sedang dijeda",
+  time_budget: "batas waktu satu putaran (akan dilanjutkan jadwal berikutnya)",
+  max_jobs: "batas tugas satu putaran (akan dilanjutkan jadwal berikutnya)",
+};
+
 export function AdminDashboard() {
   const status = useAdminResource(fetchAcquisitionStatus);
 
@@ -77,6 +87,7 @@ function AcquisitionControlCard({ status }: { status: AdminResource<AcquisitionS
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<AcquisitionRunResult | null>(null);
+  const [runRound, setRunRound] = useState(0);
 
   const confirmToggle = async () => {
     setBusy(true);
@@ -102,9 +113,31 @@ function AcquisitionControlCard({ status }: { status: AdminResource<AcquisitionS
     setRunning(true);
     setError(null);
     setRunResult(null);
+    setRunRound(0);
+    const total: AcquisitionRunResult = {
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      skipped: 0,
+      stopped_reason: null,
+      duration_ms: 0,
+    };
     try {
-      const result = await runAcquisitionNow(auth, 10, apiBaseUrl);
-      setRunResult(result);
+      // Chain a few bounded server runs while the backend reports more queued work,
+      // so one press does a meaningful amount instead of needing repeated clicks.
+      for (let round = 1; round <= MAX_MANUAL_ROUNDS; round += 1) {
+        setRunRound(round);
+        const result = await runAcquisitionNow(auth, 20, apiBaseUrl);
+        total.processed += result.processed;
+        total.succeeded += result.succeeded;
+        total.failed += result.failed;
+        total.skipped += result.skipped;
+        total.duration_ms += result.duration_ms;
+        total.stopped_reason = result.stopped_reason;
+        total.more_work = result.more_work;
+        setRunResult({ ...total });
+        if (!result.more_work) break;
+      }
       void status.reload();
     } catch (err) {
       if (handleAuthError(err)) return;
@@ -223,10 +256,13 @@ function AcquisitionControlCard({ status }: { status: AdminResource<AcquisitionS
                   disabled={running}
                   className={buttonClass.secondary}
                 >
-                  {running ? "Sedang berjalan..." : "Jalankan sekarang"}
+                  {running
+                    ? `Sedang berjalan... (putaran ${runRound} dari ${MAX_MANUAL_ROUNDS})`
+                    : "Jalankan sekarang"}
                 </button>
                 <p className="text-sm text-[var(--ink-secondary)]">
-                  Menjalankan hingga 10 tugas pengambilan sekarang juga, tanpa menunggu jadwal.
+                  Biasanya tidak perlu: pengambilan berjalan sendiri tiap 30 menit. Tombol ini
+                  menjalankan hingga {MAX_MANUAL_ROUNDS} putaran sekaligus tanpa menunggu jadwal.
                 </p>
               </div>
             ) : null}
@@ -235,7 +271,9 @@ function AcquisitionControlCard({ status }: { status: AdminResource<AcquisitionS
               <Notice tone={runResult.failed > 0 ? "warning" : "success"} testId="acquisition-run-result">
                 Selesai: {runResult.processed} tugas diproses — {runResult.succeeded} berhasil,{" "}
                 {runResult.failed} gagal, {runResult.skipped} dilewati.
-                {runResult.stopped_reason ? ` Berhenti karena: ${runResult.stopped_reason}.` : ""}
+                {runResult.stopped_reason
+                  ? ` Berhenti karena: ${STOP_REASON_LABELS[runResult.stopped_reason] ?? runResult.stopped_reason}.`
+                  : ""}
               </Notice>
             ) : null}
           </div>

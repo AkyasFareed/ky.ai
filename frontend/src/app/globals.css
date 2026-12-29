@@ -1,18 +1,86 @@
 @import "tailwindcss";
 
+/*
+ * Ky.ai "Malam Pesantren" theme — dark, calm, NU-inspired.
+ *  - Hijau NU  (#34C07A on dark, #0E8A44 deep)  → primary action, links
+ *  - Emas bintang (#D9AE3A)                      → main CTA, highlights
+ *  - Latar hijau-hitam (#0A110F)                 → like a pesantren at night
+ * All text/background pairs below meet WCAG AA (4.5:1) on their surfaces.
+ */
 :root {
-  --surface-bg: #faf8f3;
-  --surface-paper: #fffdf9;
-  --surface-card: #ffffff;
-  --surface-subtle: #f3efe6;
-  --surface-border: #e4dfd3;
-  --ink-primary: #1a241f;
-  --ink-secondary: #47524b;
-  --accent-primary: #195944;
-  --accent-subtle: #e9f2ee;
-  --highlight-fill: rgba(214, 158, 46, 0.22);
-  --highlight-fill-active: rgba(214, 158, 46, 0.38);
-  --highlight-stroke: #b47b16;
+  color-scheme: dark;
+
+  --surface-bg: #0a110f;
+  --surface-sidebar: #0d1613;
+  --surface-paper: #101b17;
+  --surface-card: #121f1b;
+  --surface-subtle: #182a24;
+  --surface-raised: #1d3229;
+  --surface-border: #24392f;
+
+  --ink-primary: #ecf3ef;
+  --ink-secondary: #a9bbb2;
+  --ink-muted: #7f948a;
+
+  --accent-primary: #34c07a;
+  --accent-deep: #0e8a44;
+  --accent-subtle: rgba(52, 192, 122, 0.12);
+  --on-accent: #03130b;
+
+  --gold: #d9ae3a;
+  --gold-soft: rgba(217, 174, 58, 0.14);
+  --on-gold: #1a1405;
+
+  --highlight-fill: rgba(217, 174, 58, 0.22);
+  --highlight-fill-active: rgba(217, 174, 58, 0.4);
+  --highlight-stroke: #d9ae3a;
+}
+
+/*
+ * Status tones (amber / emerald / red / sky / stone) were written for a light page.
+ * Remap the tints we use so that "-50" is a dark tinted surface and "-900/950" is
+ * light text. Solid fills (500-700) keep their meaning.
+ */
+@theme {
+  --color-amber-50: #231c0b;
+  --color-amber-100: #2e2410;
+  --color-amber-200: #4a3a14;
+  --color-amber-300: #6b5419;
+  --color-amber-800: #f0cf7a;
+  --color-amber-900: #f3d88f;
+  --color-amber-950: #f7e3ad;
+
+  --color-emerald-50: #0d2219;
+  --color-emerald-100: #123024;
+  --color-emerald-200: #18402f;
+  --color-emerald-300: #1f5a40;
+  --color-emerald-800: #8fe3b6;
+  --color-emerald-900: #a6ebc6;
+  --color-emerald-950: #c2f3d8;
+
+  --color-red-50: #2a1212;
+  --color-red-100: #381818;
+  --color-red-200: #522020;
+  --color-red-300: #7a2c2c;
+  --color-red-800: #f4a9a9;
+  --color-red-900: #f7bcbc;
+  --color-red-950: #fad0d0;
+
+  --color-sky-50: #0c1d29;
+  --color-sky-100: #112838;
+  --color-sky-200: #17384e;
+  --color-sky-300: #1f4d6b;
+  --color-sky-800: #9fd3f5;
+  --color-sky-900: #b5ddf7;
+  --color-sky-950: #cde8fa;
+
+  --color-stone-50: #151c19;
+  --color-stone-100: #1b2420;
+  --color-stone-200: #24302a;
+  --color-stone-300: #33433b;
+  --color-stone-700: #b9c7c0;
+  --color-stone-800: #d0dad5;
+  --color-stone-900: #e3eae6;
 }
 
 html {
@@ -23,7 +91,34 @@ html {
 body {
   background-color: var(--surface-bg);
   color: var(--ink-primary);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Subtle eight-point star (khatam) lattice + soft green/gold glow behind the page. */
+.ky-backdrop {
+  background-color: var(--surface-bg);
+  background-image:
+    radial-gradient(ellipse 60% 40% at 50% 0%, rgba(52, 192, 122, 0.1), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 85% 15%, rgba(217, 174, 58, 0.06), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%2334c07a' stroke-opacity='0.035'%3E%3Crect x='20' y='20' width='24' height='24'/%3E%3Crect x='20' y='20' width='24' height='24' transform='rotate(45 32 32)'/%3E%3C/g%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+::selection {
+  background: var(--gold-soft);
+  color: var(--ink-primary);
+}
+
+input,
+textarea,
+select {
+  color: var(--ink-primary);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-muted);
 }
 
 .font-arabic {
@@ -39,6 +134,15 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent-primary);
+  outline: 3px solid var(--gold);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

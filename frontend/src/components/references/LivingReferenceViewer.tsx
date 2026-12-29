@@ -122,7 +122,7 @@ export function LivingReferenceViewer({
               onClick={() => setMobileTab(tab.id)}
               className={`rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
                 mobileTab === tab.id
-                  ? "bg-white text-[var(--accent-primary)] shadow-xs"
+                  ? "bg-[var(--surface-card)] text-[var(--accent-primary)] shadow-xs"
                   : "text-[var(--ink-secondary)]"
               }`}
             >

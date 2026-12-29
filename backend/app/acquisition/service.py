@@ -92,6 +92,9 @@ class RunResult:
             "failed": self.failed,
             "skipped": self.skipped,
             "stopped_reason": self.stopped_reason,
+            # True when the run stopped only because of its own time/job limit, so a
+            # scheduler may immediately start another bounded run.
+            "more_work": self.stopped_reason in {"time_budget", "max_jobs"},
             "duration_ms": round(self.duration_ms, 1),
         }
 
@@ -341,6 +344,9 @@ class AcquisitionService:
                     result.skipped += 1
                 else:
                     result.failed += 1
+        else:
+            # Loop ended because max_jobs was reached: there is likely more work queued.
+            result.stopped_reason = "max_jobs"
 
         if result.stopped_reason != "paused" and self._clock() - start < budget - 5:
             self._embed_backlog(deadline=start + budget - 3)

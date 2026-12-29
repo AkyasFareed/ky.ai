@@ -142,6 +142,8 @@ export interface AcquisitionRunResult {
   failed: number;
   skipped: number;
   stopped_reason: string | null;
+  /** True when the run stopped only at its own time/job limit and more work is queued. */
+  more_work?: boolean;
   duration_ms: number;
 }
 

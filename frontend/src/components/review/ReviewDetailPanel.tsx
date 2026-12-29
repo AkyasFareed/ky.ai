@@ -232,7 +232,7 @@ export function ReviewDetailPanel({
               aria-current={s.id === step ? "step" : undefined}
               className={`min-h-11 rounded-full border-2 px-3 text-sm font-semibold ${
                 s.id === step
-                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--on-accent)]"
                   : "border-[var(--surface-border)] bg-[var(--surface-card)]"
               }`}
             >
