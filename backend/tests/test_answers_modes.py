@@ -688,25 +688,42 @@ def test_auto_checked_and_high_risk_citations_are_labelled_and_escalated(
     assert body["escalation_notice"]
 
 
-def test_grounded_answer_falls_back_to_lighter_gemini_model(client, wire, test_engine) -> None:
-    """When the answer model is overloaded, one retry on the lighter Gemini model is made
-    and the model actually used is reported (no silent switch, no other provider)."""
+def test_grounded_answer_uses_flash_lite_then_reports_flash_fallback(client, wire, test_engine) -> None:
+    """Grounded answers run on the Flash-Lite model first (owner decision: free-tier Flash
+    allows 20 requests/day). If it fails, one retry on the core answer model is made and
+    the model actually used is reported (no silent switch, no other provider)."""
+    from app.core.config import get_settings
+
     with create_session_factory(test_engine)() as session:
         p_shafii, _h, _t = _seed_answer_synthetic_corpus(session)
 
-    def grounded(request: LLMRequest):
-        if request.model != "fake-general":
-            return LLMUnavailableError("SYNTHETIC overload")
+    def payload():
         return {
             "answer_indonesian": "SYNTHETIC: syarat wudhu mencakup Islam dan tamyiz.",
             "claims": [{"statement": "Syarat wudhu Islam dan tamyiz.",
                         "cited_passage_ids": [str(p_shafii.id)], "madhhab": "shafii"}],
         }
 
-    llm = FakeLLM({"classify_question": _classify_as("ruling"), "grounded_answer": grounded})
-    wire(llm, LLM_ANSWER_CACHE_ENABLED=False)
+    # 1. Default: Flash-Lite answers, no fallback needed.
+    llm = FakeLLM({"classify_question": _classify_as("ruling"), "grounded_answer": lambda _r: payload()})
+    wire(llm, LLM_ANSWER_CACHE_ENABLED=False, GEMINI_GROUNDED_MODEL="fake-grounded-lite")
     body = _ask(client, "syarat wudhu")
     assert body["answer_mode"] == "evidence_grounded"
-    assert body["model_info"]["answer_model"] == "fake-general"
-    models = [r.model for r in llm.requests if r.purpose == "grounded_answer"]
-    assert models[-1] == "fake-general" and len(set(models)) == 2
+    assert body["model_info"]["answer_model"] == "fake-grounded-lite"
+    assert [r.model for r in llm.requests if r.purpose == "grounded_answer"] == ["fake-grounded-lite"]
+
+    # 2. Flash-Lite unavailable: one retry on the core answer model, reported honestly.
+    core_model = get_settings().GEMINI_ANSWER_MODEL
+
+    def grounded(request: LLMRequest):
+        if request.model == "fake-grounded-lite":
+            return LLMUnavailableError("SYNTHETIC overload")
+        return payload()
+
+    llm2 = FakeLLM({"classify_question": _classify_as("ruling"), "grounded_answer": grounded})
+    wire(llm2, LLM_ANSWER_CACHE_ENABLED=False, GEMINI_GROUNDED_MODEL="fake-grounded-lite")
+    body2 = _ask(client, "syarat wudhu")
+    assert body2["answer_mode"] == "evidence_grounded"
+    assert body2["model_info"]["answer_model"] == core_model
+    models = [r.model for r in llm2.requests if r.purpose == "grounded_answer"]
+    assert models[0] == "fake-grounded-lite" and models[-1] == core_model

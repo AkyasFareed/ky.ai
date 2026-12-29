@@ -38,6 +38,12 @@ class LLMSettings(BaseSettings):
     # Mode A (general explanation) + ruling general_context. Empty -> GEMINI_ANSWER_MODEL.
     # Default flash-lite: live 2026-12-27 gemini-3.5-flash took 20-120 s+ per call.
     GEMINI_GENERAL_MODEL: str | None = "gemini-3.5-flash-lite"
+    # Grounded answers (Mode B). Flash-Lite by owner decision 2026-12-29: on the free tier
+    # gemini-3.5-flash allows only 20 requests/day, Flash-Lite far more. Empty -> core
+    # GEMINI_ANSWER_MODEL. When it differs from GEMINI_ANSWER_MODEL, that model is the
+    # one reported fallback attempt.
+    GEMINI_GROUNDED_MODEL: str | None = "gemini-3.5-flash-lite"
+    GEMINI_GROUNDED_THINKING_LEVEL: ThinkingLevel | None = None
     # Thinking level per purpose (None -> omit thinkingConfig; model default).
     # "minimal": measured 2026-12-29 on gemini-3.5-flash, grounded answers took ~16 s with
     # citation coverage 1.0, vs ~42 s (timeouts) at "low" once live Shamela lookup is added.
@@ -86,14 +92,17 @@ class LLMSettings(BaseSettings):
     # Usage tracking
     LLM_USAGE_TRACKING_ENABLED: bool = True
 
-    @field_validator("GEMINI_GENERAL_MODEL", mode="before")
+    @field_validator("GEMINI_GENERAL_MODEL", "GEMINI_GROUNDED_MODEL", mode="before")
     @classmethod
     def _blank_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
         return value
 
-    @field_validator("GEMINI_ANSWER_THINKING_LEVEL", "GEMINI_CLASSIFIER_THINKING_LEVEL", mode="before")
+    @field_validator(
+        "GEMINI_ANSWER_THINKING_LEVEL", "GEMINI_CLASSIFIER_THINKING_LEVEL", "GEMINI_GROUNDED_THINKING_LEVEL",
+        mode="before",
+    )
     @classmethod
     def _thinking_blank_to_none(cls, value: object) -> object:
         if isinstance(value, str) and value.strip().lower() in {"", "none", "off", "default"}:

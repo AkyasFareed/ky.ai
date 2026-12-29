@@ -2,6 +2,9 @@
 
 ## 2026-12-29 — Pencarian langsung
 
+- **Model jawaban: Gemini 3.5 Flash-Lite** (keputusan pemilik, 2026-12-29). API key Ky.ai masih paket gratis, dan di paket itu Gemini 3.5 Flash hanya boleh 20 permintaan per hari (HTTP 429 setelahnya). Flash-Lite kuotanya jauh lebih besar dan lebih cepat, tetapi penalarannya lebih sederhana. Penjaga kutipan tetap sama. Jika Flash-Lite gagal, ada satu percobaan dengan Flash yang dilaporkan di `model_info.answer_model`. Untuk kembali ke Flash: aktifkan billing, lalu set `GEMINI_GROUNDED_MODEL=` (kosong).
+- Jika halaman kitab yang ditemukan tidak membahas pertanyaannya (contoh: "apa saja yang membatalkan puasa?" hanya menemukan pembuka Kitab ash-Shiyam), Ky.ai tidak menjawab. Ini perilaku yang benar, tetapi pesannya masih terdengar seperti kerusakan.
+
 - Pertanyaan pada topik yang belum ada di korpus butuh 25–47 detik (pencarian Syamilah + penyusunan jawaban). Batas Vercel 60 detik; jika Gemini atau Syamilah sedang sibuk, Ky.ai berterus terang tidak menjawab dan pertanyaan berikutnya mencoba lagi.
 - Peringatan "perkara sensitif" muncul untuk seluruh jawaban bila salah satu halaman yang dikutip menyebut perkara berat (mis. talak) di bagian mana pun halamannya. Ini sengaja konservatif, tetapi bisa terasa berlebihan pada soal ringan.
 - Hasil PISS-KTB disaring berdasarkan judul/label; pencarian Blogger tidak sempurna, jadi kadang ada tautan yang kurang tepat atau tidak ada tautan sama sekali.
